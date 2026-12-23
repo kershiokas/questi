@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Questi.App.CommentPanel">
+  <DockPanel x:Name="Whole">
+    <StackPanel x:Name="Form" DockPanel.Dock="Top" Margin="16,20,16,16" Spacing="8">
+      <TextBlock x:Name="FormTitle" Classes="heading" Text="NEW COMMENT" Margin="0" />
+      <StackPanel x:Name="TargetForm" Spacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="PartName" VerticalAlignment="Center" TextWrapping="Wrap" />
+          <Button x:Name="ClearPart" Grid.Column="1" Classes="small" Content="WHOLE BODY" />
+        </Grid>
+        <StackPanel x:Name="Moments" Orientation="Horizontal" Spacing="4">
+          <Button x:Name="WholeMove" Classes="small" Content="WHOLE MOVE" />
+          <Button x:Name="ThisFrame" Classes="small" Content="THIS FRAME" />
+          <Button x:Name="ThisStretch" Classes="small" Content="STRETCH" />
+        </StackPanel>
+        <TextBlock x:Name="When" FontSize="12" Foreground="{StaticResource Quiet}" />
+      </StackPanel>
+      <Button x:Name="AddReference" Classes="small" Content="LIKE A REFERENCE" />
+      <StackPanel x:Name="LikeForm" Spacing="6" IsVisible="False">
+        <TextBlock x:Name="LikeName" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock Classes="heading" Text="COPY" VerticalAlignment="Center" Margin="0,0,4,0" />
+          <Button x:Name="CopyPose" Classes="small" Content="POSE" />
+          <Button x:Name="CopyTiming" Classes="small" Content="TIMING" />
+          <Button x:Name="CopyFeel" Classes="small" Content="FEEL" />
+          <Button x:Name="DropReference" Classes="small" Content="REMOVE" />
+        </StackPanel>
+      </StackPanel>
+      <TextBox x:Name="Words" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxHeight="180" />
+      <StackPanel Orientation="Horizontal" Spacing="4">
+        <Button x:Name="Send" Content="ADD COMMENT" />
+        <Button x:Name="MarkGood" Content="THIS IS GOOD" />
+        <Button x:Name="Cancel" Content="CANCEL" IsVisible="False" />
+      </StackPanel>
+      <TextBlock x:Name="Problem" TextWrapping="Wrap" FontSize="12" Foreground="#FF8A8C" IsVisible="False" />
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,12">
+      <Button x:Name="SendAll" Classes="main" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="16" />
+    </Border>
+    <ScrollViewer>
+      <StackPanel Margin="16,4,16,16" Spacing="20">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <TextBlock Classes="heading" Text="COMMENTS" Margin="0" VerticalAlignment="Center" />
+            <Button x:Name="ShowClosed" Grid.Column="1" Classes="small" IsVisible="False" />
+          </Grid>
+          <TextBlock x:Name="NoComments" Text="None yet. Click a body part or mark a stretch under the playback bar, then write what you see. DRAW lets you show it on the picture. The AI sees nothing until you send."
+                     TextWrapping="Wrap" Foreground="{StaticResource Quiet}" FontSize="13" />
+          <StackPanel x:Name="Cards" Spacing="6" />
+        </StackPanel>
+        <StackPanel x:Name="GoodSection" IsVisible="False">
+          <TextBlock Classes="heading" Text="GOOD, DO NOT CHANGE" />
+          <StackPanel x:Name="GoodCards" Spacing="6" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

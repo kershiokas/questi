@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Questi.App/Questi.App.csproj" />
+    <Project Path="src/Questi.Cli/Questi.Cli.csproj" />
+    <Project Path="src/Questi.Core/Questi.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Questi.Core.Tests/Questi.Core.Tests.csproj" />
+  </Folder>
+</Solution>

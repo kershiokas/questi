@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Questi.App"
+             x:Class="Questi.App.ReferencePage"
+             Background="{StaticResource Ground}">
+  <Grid ColumnDefinitions="220,*,280">
+    <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="16,20">
+        <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,16,0,0">
+          <Button x:Name="AddFile" Classes="main" Content="ADD FILE" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+          <Button x:Name="Paste" Content="PASTE PICTURE" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+          <Button x:Name="CopyFrom" Content="FROM ANOTHER PROJECT" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="heading" Text="REFERENCES" />
+        <ScrollViewer>
+          <StackPanel>
+            <TextBlock x:Name="Empty" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource Quiet}"
+                       Text="None yet. Add a video, a GIF, or one or more pictures." />
+            <StackPanel x:Name="Items" Spacing="4" />
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Column="1" RowDefinitions="*,Auto,Auto,Auto">
+      <app:CropView x:Name="Preview" Margin="16,16,16,8" />
+      <app:ReferenceBar x:Name="Bar" Grid.Row="1" />
+      <WrapPanel x:Name="Controls" Grid.Row="2" Margin="14,8" ItemSpacing="4" LineSpacing="4">
+        <TextBlock Text="FRAMES" Classes="heading" VerticalAlignment="Center" Margin="0,0,6,0" />
+        <StackPanel x:Name="Counts" Orientation="Horizontal" Spacing="4" />
+        <Button x:Name="CutFrames" Classes="main" Content="CUT INTO FRAMES" />
+        <Button x:Name="WholePicture" Content="WHOLE PICTURE" />
+        <Button x:Name="AddFrame" Content="ADD THIS FRAME" />
+      </WrapPanel>
+      <Border Grid.Row="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Height="196">
+        <ScrollViewer>
+          <WrapPanel x:Name="Frames" Margin="12" ItemSpacing="6" LineSpacing="6" />
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+      <ScrollViewer>
+        <StackPanel x:Name="Details" Margin="16,20" Spacing="16">
+          <StackPanel>
+            <TextBlock Classes="label" Text="Name" />
+            <TextBox x:Name="ItemName" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="What it is for, the AI reads this" />
+            <TextBox x:Name="Note" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="200" />
+          </StackPanel>
+          <StackPanel Spacing="8">
+            <TextBlock Classes="heading" Text="USE IN A COMMENT" Margin="0" />
+            <TextBlock x:Name="Chosen" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource Quiet}" />
+            <Button x:Name="Use" Classes="main" Content="USE THESE FRAMES" />
+            <Button x:Name="RemoveFrames" Content="REMOVE THESE FRAMES" />
+          </StackPanel>
+          <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Quiet}"
+                     Text="Drag on the picture to keep only one area. Drag in the lane under the bar to keep only one stretch. Then cut into frames." />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <Border x:Name="Status" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24" Padding="14,10"
+            Background="{StaticResource Raised}" IsVisible="False">
+      <TextBlock x:Name="StatusText" TextWrapping="Wrap" MaxWidth="460" />
+    </Border>
+  </Grid>
+</UserControl>
