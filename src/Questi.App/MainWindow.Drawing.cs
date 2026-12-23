@@ -36,6 +36,7 @@ public partial class MainWindow
         _drawing = drawing;
         if (drawing)
         {
+            if (_placing) SetPlacing(false);
             var pending = _sketches.Count > 0;
             if (ChosenDrawing is not null) ChoosePart(null);
             _playback.Seek(pending ? _drawnAt : Math.Min(_take!.Length, Math.Round(_playback.Time * Take.FrameRate) / Take.FrameRate));
@@ -124,7 +125,14 @@ public partial class MainWindow
         ShowPose();
     }
 
-    private void ShowHint() => Hint.Text = !_drawing ? "Drag to turn, scroll to zoom, click a body part to comment on it"
-        : _sketches.Count == 0 ? "Drag to draw. Turn with the right mouse button"
-        : "To show depth, turn with the right mouse button and draw the same thing from there";
+    private void ShowHint()
+    {
+        Hint.Text = _placing ? _choosingLimb is { } choosing ? $"Click the body part that {choosing.Name} belongs to. Turn the body if you cannot see it"
+                : ChosenObject is null ? "Add an object" : "Drag a square to move the object, drag a ring to turn it"
+            : !_drawing ? "Drag to turn, scroll to zoom, click a body part to comment on it"
+            : _sketches.Count == 0 ? "Drag to draw. Turn with the right mouse button"
+            : "To show depth, turn with the right mouse button and draw the same thing from there";
+        Hint.FontSize = _choosingLimb is null ? 12 : 16;
+        Hint.Foreground = _choosingLimb is null ? (Avalonia.Media.IBrush)this.FindResource("Quiet")! : Avalonia.Media.Brushes.White;
+    }
 }

@@ -40,11 +40,8 @@ public partial class CommentPanel : UserControl
         ThisFrame.Click += (_, _) => Choose(Moment.Frame);
         ThisStretch.Click += (_, _) => Choose(Moment.Stretch);
         Send.Click += (_, _) => SendWords();
-        SendAll.Click += (_, _) =>
-        {
-            if (HasWords) Complain("You are still writing. Add the comment first, or clear the box.");
-            else Sent?.Invoke();
-        };
+        SendAll.Click += (_, _) => Sent?.Invoke();
+        Words.TextChanged += (_, _) => PendingChanged?.Invoke();
         MarkGood.Click += (_, _) => Finish(MarkedGood?.Invoke(CurrentTarget, Words.Text ?? ""));
         Cancel.Click += (_, _) =>
         {
@@ -74,6 +71,7 @@ public partial class CommentPanel : UserControl
     public event Func<int, string, string?>? Edited;
     public event Action<int>? Deleted;
     public event Action? Sent;
+    public event Action? PendingChanged;
     public event Action<int, bool>? ClosedChanged;
     public event Action<int>? Unmarked;
     public event Action<int>? Clicked;
@@ -147,6 +145,17 @@ public partial class CommentPanel : UserControl
         foreach (var (button, what) in CopyButtons) button.Classes.Set("chosen", _copying.Contains(what));
     }
 
+    public AiBar Ai => AiChoices;
+
+    public bool AddsOne => !_editing && (HasWords || _answering is null && (_reference is not null || _drawing is not null));
+
+    public bool AddPending()
+    {
+        if (!HasWords && !AddsOne) return true;
+        SendWords();
+        return !Problem.IsVisible;
+    }
+
     public void ShowSending(string text, bool possible)
     {
         SendAll.Content = text;
@@ -193,6 +202,7 @@ public partial class CommentPanel : UserControl
         LikeForm.IsVisible = _reference is not null && _answering is null;
         AddReference.IsVisible = _reference is null && _answering is null;
         ClearPart.IsVisible = _part is not null;
+        PendingChanged?.Invoke();
         WholeMove.Classes.Set("chosen", _moment == Moment.Whole);
         ThisFrame.Classes.Set("chosen", _moment == Moment.Frame);
         ThisStretch.Classes.Set("chosen", _moment == Moment.Stretch);

@@ -1,10 +1,14 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Questi.App"
              x:Class="Questi.App.StartPage"
              Background="{StaticResource Ground}">
   <DockPanel>
     <Border x:Name="Footer" DockPanel.Dock="Bottom" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="28,14" IsVisible="False">
-      <Button x:Name="SendAll" Classes="main" FontSize="16" Padding="24,10" HorizontalAlignment="Right" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <app:AiBar x:Name="AiChoices" Width="380" VerticalAlignment="Center" />
+        <Button x:Name="SendAll" Classes="main" FontSize="16" Padding="24,10" MinWidth="230" HorizontalContentAlignment="Center" VerticalAlignment="Center" />
+      </StackPanel>
     </Border>
     <ScrollViewer>
       <StackPanel Margin="28,24" Spacing="16">

@@ -26,6 +26,11 @@ public sealed class Viewport : Control
 
     private static readonly IPen StrokeEdge = new Pen(Brushes.Black, 7, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly IPen StrokeInk = new Pen(new SolidColorBrush(Color.Parse("#FF3DDB")), 4, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+    private static readonly IBrush[] AxisColors = [new SolidColorBrush(Color.Parse("#FF5A5F")), new SolidColorBrush(Color.Parse("#6FD66F")), new SolidColorBrush(Color.Parse("#5AA9FF"))];
+    private const double HandleReach = 9;
+    private Xf? _handlesAt;
+    private Handle? _hovered;
+    private (Handle Handle, Xf Start, System.Numerics.Vector2 From)? _grabbed;
     private Camera _camera = Camera.Default;
     private Rig? _rig;
     private IReadOnlyDictionary<string, Xf>? _world;
@@ -35,6 +40,18 @@ public sealed class Viewport : Control
     public event Action<string?>? PartClicked;
     public event Action<Stroke>? StrokeDrawn;
     public event Action? CameraChanged;
+    public event Action<Xf>? HandleDragged;
+    public event Action? HandleReleased;
+
+    public Xf? HandlesAt
+    {
+        get => _handlesAt;
+        set
+        {
+            _handlesAt = value;
+            InvalidateVisual();
+        }
+    }
 
     public StrokeKind? Tool
     {
@@ -104,7 +121,25 @@ public sealed class Viewport : Control
         using (context.PushClip(new Rect(Bounds.Size)))
             foreach (var stroke in _drawn is { Count: > 1 } && _tool is { } tool ? _strokes.Append(new Stroke(tool, _drawn)) : _strokes)
                 DrawStroke(context, stroke);
+        if (_handlesAt is not { } place) return;
+        using (context.PushClip(new Rect(Bounds.Size)))
+            foreach (var handle in Handles.All) DrawHandle(context, place, handle);
     }
+
+    private void DrawHandle(DrawingContext context, Xf place, Handle handle)
+    {
+        var points = Handles.Shape(_camera, place, handle).Select(p => DrawingReader.Project(_camera, p)).ToList();
+        var active = _grabbed is { } grabbed ? grabbed.Handle == handle : _hovered == handle;
+        var pen = new Pen(active ? Brushes.White : AxisColors[handle.Axis], active ? 4 : 2.5);
+        for (var i = 1; i < points.Count; i++)
+            if (points[i - 1] is { } from && points[i] is { } to) context.DrawLine(pen, ToScreen(from), ToScreen(to));
+        if (handle.Kind != HandleKind.Move || points.Count == 0 || points[^1] is not { } end) return;
+        var tip = ToScreen(end);
+        context.FillRectangle(active ? Brushes.White : AxisColors[handle.Axis], new Rect(tip.X - 5, tip.Y - 5, 10, 10));
+    }
+
+    private Handle? HandleAt(Point point) => _handlesAt is { } place && Bounds.Height > 0
+        ? Handles.Find(_camera, place, ToDot(point).ToVector(), (float)(HandleReach / (Bounds.Height / 2))) : null;
 
     private void DrawStroke(DrawingContext context, Stroke stroke)
     {
@@ -153,6 +188,13 @@ public sealed class Viewport : Control
             return;
         }
         _drawn = null;
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && HandleAt(e.GetPosition(this)) is { } handle)
+        {
+            _grabbed = (handle, _handlesAt!.Value, ToDot(e.GetPosition(this)).ToVector());
+            e.Pointer.Capture(this);
+            InvalidateVisual();
+            return;
+        }
         _dragFrom = _pressedAt = e.GetPosition(this);
         _turning = false;
         e.Pointer.Capture(this);
@@ -167,6 +209,16 @@ public sealed class Viewport : Control
             InvalidateVisual();
             return;
         }
+        if (_grabbed is { } grabbed)
+        {
+            HandleDragged?.Invoke(Handles.Drag(_camera, grabbed.Start, grabbed.Handle, grabbed.From, ToDot(e.GetPosition(this)).ToVector()));
+            return;
+        }
+        if (_dragFrom is null && _handlesAt is not null && HandleAt(e.GetPosition(this)) is var hovered && hovered != _hovered)
+        {
+            _hovered = hovered;
+            InvalidateVisual();
+        }
         if (_dragFrom is not { } from) return;
         var now = e.GetPosition(this);
         if (!_turning && Point.Distance(now, _pressedAt) < 4) return;
@@ -179,6 +231,11 @@ public sealed class Viewport : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_grabbed is not null)
+        {
+            LetGo();
+            return;
+        }
         if (_drawn is { } drawn && _tool is { } tool)
         {
             _drawn = null;
@@ -193,8 +250,16 @@ public sealed class Viewport : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (_grabbed is not null) LetGo();
         _dragFrom = null;
         _drawn = null;
+    }
+
+    private void LetGo()
+    {
+        _grabbed = null;
+        InvalidateVisual();
+        HandleReleased?.Invoke();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

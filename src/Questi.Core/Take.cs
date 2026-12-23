@@ -12,6 +12,10 @@ public sealed record Take(
 {
     public const double FrameRate = 60;
 
+    public IReadOnlyList<Planted> Planted { get; init; } = [];
+
+    public Func<string, double, double> Missing { get; init; } = (_, _) => 0;
+
     public static Take Empty(string title, Rig body, double length)
     {
         var rest = new Dictionary<string, Xf>();

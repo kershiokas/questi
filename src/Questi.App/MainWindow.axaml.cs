@@ -15,9 +15,14 @@ public partial class MainWindow : Window
     private Take? _take;
     private TimeSpan? _lastTick;
 
-    public MainWindow()
+    public MainWindow() : this(new ClaudeProgram(), Settings.UsualPath)
+    {
+    }
+
+    public MainWindow(AiProgram ai, string settingsPath)
     {
         InitializeComponent();
+        (_ai, _settingsPath, _settings) = (ai, settingsPath, Settings.Read(settingsPath));
         _library = Library.Load();
 
         Fill(ViewButtons, Core.View.All.Take(5), v => v.Name.ToUpperInvariant(), v => View.Camera = View.Camera with { Yaw = v.Yaw, Pitch = v.Pitch }, false);
@@ -72,6 +77,7 @@ public partial class MainWindow : Window
         var frame = (int)Math.Floor(_playback.Time * Take.FrameRate + 1e-6);
         Clock.Text = string.Create(CultureInfo.InvariantCulture, $"{_playback.Time:0.000} s   frame {frame}");
         ShowStrokes();
+        ShowHandles();
         PlayButton.Content = _playback.Playing ? "PAUSE" : "PLAY";
     }
 
@@ -99,6 +105,13 @@ public partial class MainWindow : Window
         {
             if (e.Key != Key.Escape) return;
             HideDialogs();
+            e.Handled = true;
+            return;
+        }
+        if (_placing && e.Key == Key.Escape)
+        {
+            if (_choosingLimb is null) SetPlacing(false);
+            else SelectObject(_placed);
             e.Handled = true;
             return;
         }

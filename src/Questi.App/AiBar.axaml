@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:Questi.Core"
+             x:Class="Questi.App.AiBar">
+  <StackPanel Spacing="4">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+      <ComboBox x:Name="Models" HorizontalAlignment="Stretch">
+        <ComboBox.SelectionBoxItemTemplate>
+          <DataTemplate x:DataType="core:AiModel">
+            <TextBlock Text="{Binding Name, StringFormat='MODEL: {0}'}" TextTrimming="CharacterEllipsis" />
+          </DataTemplate>
+        </ComboBox.SelectionBoxItemTemplate>
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="core:AiModel">
+            <StackPanel>
+              <TextBlock Text="{Binding Name}" />
+              <TextBlock Text="{Binding About}" FontSize="12" Foreground="{StaticResource Quiet}" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Button x:Name="Mcp" Grid.Column="1" Classes="small" Background="{StaticResource Raised}" MinHeight="32" VerticalAlignment="Stretch" VerticalContentAlignment="Center" />
+    </Grid>
+    <Grid x:Name="EffortRow" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+      <TextBlock x:Name="EffortText" Width="128" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0" />
+      <Slider x:Name="Efforts" Grid.Column="1" Minimum="0" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1" />
+    </Grid>
+    <Grid x:Name="InfoRow" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBlock x:Name="Info" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Quiet}" VerticalAlignment="Center" />
+      <Button x:Name="Again" Grid.Column="1" Classes="small" Background="{StaticResource Raised}" Content="CHECK AGAIN" VerticalAlignment="Center" />
+    </Grid>
+  </StackPanel>
+</UserControl>

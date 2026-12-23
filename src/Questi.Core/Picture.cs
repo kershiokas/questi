@@ -17,6 +17,14 @@ public sealed class Picture(int width, int height)
         File.Move(fresh, path, true);
     }
 
+    public byte[] ToPng()
+    {
+        using var bitmap = ToBitmap();
+        using var memory = new MemoryStream();
+        bitmap.Encode(memory, SKEncodedImageFormat.Png, 100);
+        return memory.ToArray();
+    }
+
     public static Picture From(SKBitmap bitmap, Crop crop, int width, int height)
     {
         var picture = new Picture(width, height);

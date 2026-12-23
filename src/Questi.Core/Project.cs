@@ -63,6 +63,11 @@ public sealed class Project
         }
     }
 
+    public PlacedObject? LastPlaced(Library library, string name, string? limb = null) => ReadMoves()
+        .OrderByDescending(m => m.ObjectsChanged)
+        .SelectMany(m => m.ReadObjects(library).Objects.Reverse())
+        .FirstOrDefault(o => o.Object == name && (limb is null || o.Limb == limb));
+
     public Move AddMove(MoveDescription description)
     {
         var folder = FolderNameFor(description.Name);

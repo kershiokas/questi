@@ -1,0 +1,179 @@
+using System.Text.Json;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using Questi.Cli;
+using Questi.Core;
+
+namespace Questi.Core.Tests;
+
+public sealed class ToolServerTests : IAsyncLifetime
+{
+    private static readonly string[] Names =
+    [
+        "add_move", "compare", "get_animation", "how_to_animate", "list_moves", "look", "look_at_reference",
+        "measure", "read_comments", "reply", "save_version", "try_animation",
+    ];
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("questi_test_").FullName;
+    private Move _kick = null!;
+    private McpClient _client = null!;
+
+    public async Task InitializeAsync()
+    {
+        var project = Project.Create(Path.Combine(_folder, "attacks"), new ProjectDescription("Attacks", "Fast"));
+        _kick = project.AddMove(new MoveDescription("Kick", "High", null, null, "R15 blocks", "Nothing"));
+        project.AddMove(new MoveDescription("Punch", "", null, null, "R15 blocks", "Nothing"));
+        _kick.ChangeNotes(n => n.Add(new Target("RightUpperLeg", 0, 0.5), "Aukščiau, \"higher\"", 1).Add(Target.Everything, "Second", 1));
+        project.SendDrafts();
+        _kick.ChangeNotes(n => n.Add(Target.Everything, "Still being written", 1));
+        _client = await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Command = Path.Combine(AppContext.BaseDirectory, "questi.exe"),
+            Arguments = ["mcp", "--project", project.Folder],
+        }));
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _client.DisposeAsync();
+        Directory.Delete(_folder, true);
+    }
+
+    [Fact]
+    public async Task OffersShortToolsAndNoneThatBelongToTheUser()
+    {
+        var tools = await _client.ListToolsAsync();
+        Assert.Equal(Names, tools.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.All(tools, t => Assert.NotEmpty(t.Description));
+        var definitions = string.Concat(tools.Select(t => t.JsonSchema.GetRawText()));
+        Assert.DoesNotContain("null", definitions);
+        Assert.DoesNotContain("\"project\"", definitions);
+        Assert.InRange(definitions.Length, 1, 9000);
+        Assert.Contains("read_comments", _client.ServerInstructions);
+    }
+
+    [Fact]
+    public async Task TheGuideNamesToolsInsteadOfCommands()
+    {
+        var guide = Said(await Call("how_to_animate"));
+        Assert.DoesNotContain("questi ", guide);
+        Assert.DoesNotContain("--", guide);
+        foreach (var name in new[] { "read_comments", "get_animation", "try_animation", "save_version", "reply" }) Assert.Contains(name, guide);
+        Assert.Contains("questi draft", Guide.ForCommands);
+    }
+
+    [Fact]
+    public async Task ACommentBecomesANewVersionAndAnAnswer()
+    {
+        var comments = Said(await Call("read_comments"));
+        Assert.Contains("Aukščiau, \"higher\"", comments);
+        Assert.DoesNotContain("Still being written", comments);
+
+        var animation = Json(Said(await Call("get_animation", ("move", "kick"))));
+        Assert.Equal(1, animation.GetProperty("length").GetDouble());
+
+        var tried = await Call("try_animation", ("move", "kick"), ("animation", Raised("RightUpperLeg", "bend")));
+        Assert.Contains("0 problems", Said(tried));
+        var picture = Assert.Single(tried.Content.OfType<ImageContentBlock>());
+        Assert.Equal("image/png", picture.MimeType);
+        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], picture.DecodedData.ToArray()[..4]);
+        Assert.Equal(1, _kick.LatestVersion);
+
+        Assert.Contains("version 2", Said(await Call("save_version", ("move", "kick"), ("by", "Test model"), ("changes", "Higher"))));
+        Assert.Equal(("Test model", "Higher"), (_kick.ReadVersion(2)!.By, _kick.ReadVersion(2)!.Changes));
+        Assert.False(_kick.HasDraft);
+
+        Assert.Contains("answered", Said(await Call("reply", ("move", "kick"), ("comment", 1), ("text", "Leg goes higher"))));
+        Assert.Equal([CommentState.Answered, CommentState.Open, CommentState.Draft], _kick.ReadNotes().Comments.Select(c => c.State));
+    }
+
+    [Fact]
+    public async Task AnimationsMayAlsoArriveAsText()
+    {
+        await Call("try_animation", ("move", "kick"), ("animation", Raised("RightUpperLeg", "bend").GetRawText()));
+        Assert.Equal(2, _kick.ReadDraft().Poses.Count);
+    }
+
+    [Fact]
+    public async Task MistakesComeBackAsWordsAndChangeNothing()
+    {
+        await ExpectMistake("RightLeg", "try_animation", ("move", "kick"), ("animation", Raised("RightLeg", "bend")));
+        await ExpectMistake("bnd", "try_animation", ("move", "kick"), ("animation", Raised("RightUpperLeg", "bnd")));
+        Assert.False(_kick.HasDraft);
+        await ExpectMistake("try_animation makes one", "save_version", ("move", "kick"), ("by", "Test"), ("changes", "Nothing"));
+        await ExpectMistake("kick, punch", "look", ("move", "slash"));
+        await ExpectMistake("\"at\" must stay", "look", ("move", "kick"), ("at", new[] { 9.0 }));
+        await ExpectMistake("no comment 7", "reply", ("move", "kick"), ("comment", 7), ("text", "Done"));
+        await ExpectMistake("has not sent it", "reply", ("move", "kick"), ("comment", 3), ("text", "Done"));
+        await ExpectMistake("already has a move", "add_move", ("name", "Kick"));
+        await ExpectMistake("\"move\" is missing", "look");
+        await ExpectMistake("\"view\" is not known", "look", ("move", "kick"), ("view", "right"));
+        await ExpectMistake("\"by\" is missing", "save_version", ("move", "kick"), ("changes", "Nothing"));
+        await ExpectMistake("wrong kind", "look", ("move", "kick"), ("at", "early"));
+        await ExpectMistake("\"project\" is not known", "look", ("move", "kick"), ("project", "other"));
+        Assert.Equal([1], _kick.FindVersions());
+    }
+
+    [Fact]
+    public async Task TheAiKnowsWhetherTheLengthIsItsOwnChoice()
+    {
+        await Call("add_move", ("name", "Free"));
+        await Call("add_move", ("name", "Fixed"), ("length", 0.7));
+        Assert.Contains("yours to decide", Said(await Call("get_animation", ("move", "free"))));
+        Assert.Contains("the user wants 0.7 s", Said(await Call("get_animation", ("move", "fixed"))));
+        Assert.DoesNotContain("Length:", Said(await Call("get_animation", ("move", "kick"))));
+        var moves = Project.Open(_kick.Project.Folder).ReadMoves().ToDictionary(m => m.Description.Name, m => m.Description);
+        Assert.Equal((true, false, null), (moves["Free"].AutoLength, moves["Fixed"].AutoLength, moves["Kick"].AutoLength));
+        var free = Project.Open(_kick.Project.Folder).ReadMoves().Single(m => m.Description.Name == "Free");
+        free.ChangeNotes(n => n.Add(Target.Everything, "Make this move", 1));
+        free.Project.SendDrafts();
+        Assert.Contains("yours to decide", Said(await Call("read_comments", ("move", "free"))));
+    }
+
+    [Fact]
+    public async Task VersionsCanBeSignedFromOutside()
+    {
+        await using var client = await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Command = Path.Combine(AppContext.BaseDirectory, "questi.exe"),
+            Arguments = ["mcp", "--project", _kick.Project.Folder, "--by", "Claude Sonnet 5.6"],
+        }));
+        var save = (await client.ListToolsAsync()).Single(t => t.Name == "save_version");
+        Assert.DoesNotContain("\"by\"", save.JsonSchema.GetRawText());
+        await Call("try_animation", ("move", "kick"), ("animation", Raised("RightUpperLeg", "bend")));
+        var saved = await client.CallToolAsync("save_version", new Dictionary<string, object?> { ["move"] = "kick", ["changes"] = "Higher" });
+        Assert.Contains("version 2", Said(saved));
+        Assert.Equal("Claude Sonnet 5.6", _kick.ReadVersion(2)!.By);
+    }
+
+    [Fact]
+    public async Task ABadWishForThePictureDoesNotLoseTheDraft()
+    {
+        var tried = Said(await Call("try_animation", ("move", "kick"), ("animation", Raised("RightUpperLeg", "bend")), ("views", new[] { "below" })));
+        Assert.Contains("No picture", tried);
+        Assert.True(_kick.HasDraft);
+        Assert.Contains("Kick, draft", Said(await Call("look", ("move", "kick"), ("draft", true), ("views", new[] { "right" }), ("at", new[] { 0, 0.5 }))));
+        Assert.Contains("PROBLEM", Said(await Call("try_animation", ("move", "kick"), ("animation", Raised("RightLowerLeg", "bend")))));
+    }
+
+    private async Task ExpectMistake(string words, string tool, params (string, object)[] given)
+    {
+        var result = await _client.CallToolAsync(tool, given.ToDictionary(g => g.Item1, g => (object?)g.Item2));
+        Assert.True(result.IsError, tool);
+        Assert.Contains(words, Said(result));
+    }
+
+    private async Task<CallToolResult> Call(string tool, params (string, object)[] given)
+    {
+        var result = await _client.CallToolAsync(tool, given.ToDictionary(g => g.Item1, g => (object?)g.Item2));
+        Assert.False(result.IsError is true, Said(result));
+        return result;
+    }
+
+    private static string Said(CallToolResult result) => string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text));
+
+    private static JsonElement Json(string text) => JsonDocument.Parse(text[text.IndexOf('{')..]).RootElement;
+
+    private static JsonElement Raised(string part, string angle) => Json(
+        $$"""{ "length": 1, "poses": [ { "at": 0, "parts": { "{{part}}": { "{{angle}}": 0 } } }, { "at": 1, "parts": { "{{part}}": { "{{angle}}": 80 } } } ] }""");
+}

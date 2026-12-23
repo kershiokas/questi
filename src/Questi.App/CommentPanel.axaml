@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Questi.App"
              x:Class="Questi.App.CommentPanel">
   <DockPanel x:Name="Whole">
     <StackPanel x:Name="Form" DockPanel.Dock="Top" Margin="16,20,16,16" Spacing="8">
@@ -36,7 +37,10 @@
       <TextBlock x:Name="Problem" TextWrapping="Wrap" FontSize="12" Foreground="#FF8A8C" IsVisible="False" />
     </StackPanel>
     <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,12">
-      <Button x:Name="SendAll" Classes="main" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="16" />
+      <StackPanel Spacing="4">
+        <app:AiBar x:Name="AiChoices" />
+        <Button x:Name="SendAll" Classes="main" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="16" />
+      </StackPanel>
     </Border>
     <ScrollViewer>
       <StackPanel Margin="16,4,16,16" Spacing="20">
@@ -45,7 +49,7 @@
             <TextBlock Classes="heading" Text="COMMENTS" Margin="0" VerticalAlignment="Center" />
             <Button x:Name="ShowClosed" Grid.Column="1" Classes="small" IsVisible="False" />
           </Grid>
-          <TextBlock x:Name="NoComments" Text="None yet. Click a body part or mark a stretch under the playback bar, then write what you see. DRAW lets you show it on the picture. The AI sees nothing until you send."
+          <TextBlock x:Name="NoComments" Text="None yet. Click a body part or mark a stretch under the playback bar, then write what you see. DRAW lets you show it on the picture. SEND also takes what is still in the box."
                      TextWrapping="Wrap" Foreground="{StaticResource Quiet}" FontSize="13" />
           <StackPanel x:Name="Cards" Spacing="6" />
         </StackPanel>

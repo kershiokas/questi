@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Questi.App.WorkPanel">
+  <Border Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="22,8,16,8">
+        <TextBlock x:Name="Who" Classes="heading" Margin="0,0,16,0" VerticalAlignment="Center" />
+        <TextBlock x:Name="Clock" Grid.Column="1" Margin="0,0,16,0" VerticalAlignment="Center" Foreground="{StaticResource Quiet}" />
+        <TextBlock x:Name="Now" Grid.Column="2" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" />
+        <Button x:Name="ShowSteps" Grid.Column="3" Classes="small" Margin="0,0,4,0" />
+        <Panel Grid.Column="4">
+          <Button x:Name="StopWork" Classes="small" Content="STOP" />
+          <Button x:Name="CloseWork" Classes="small" Content="CLOSE" />
+        </Panel>
+      </Grid>
+      <ScrollViewer x:Name="Scroll" MaxHeight="240">
+        <StackPanel x:Name="Steps" Margin="22,0,22,12" Spacing="4" />
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+</UserControl>

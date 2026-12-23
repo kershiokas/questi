@@ -8,7 +8,8 @@
         WindowStartupLocation="CenterScreen">
   <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="220,*,Auto">
 
-    <Border Grid.ColumnSpan="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+    <StackPanel Grid.ColumnSpan="3">
+    <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="*,Auto" Height="52">
       <StackPanel Orientation="Horizontal">
         <Border Width="6" Background="{StaticResource Accent}" />
@@ -27,6 +28,8 @@
       </StackPanel>
       </Grid>
     </Border>
+    <app:WorkPanel x:Name="Work" IsVisible="False" />
+    </StackPanel>
 
     <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
       <ScrollViewer>
@@ -49,6 +52,10 @@
             <TextBlock x:Name="Plays" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel>
+            <TextBlock Classes="heading" Text="OBJECTS" />
+            <TextBlock x:Name="InMove" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel>
             <TextBlock Classes="heading" Text="SAVED IN" />
             <SelectableTextBlock x:Name="SavedIn" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Quiet}" />
           </StackPanel>
@@ -62,6 +69,7 @@
       <StackPanel x:Name="DrawBar" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16" Spacing="4" IsVisible="False">
         <StackPanel Orientation="Horizontal" Spacing="4">
           <Button x:Name="DrawButton" Content="DRAW" />
+          <Button x:Name="ObjectsButton" Content="OBJECTS" />
           <StackPanel x:Name="ToolButtons" Orientation="Horizontal" Spacing="4" IsVisible="False" />
         </StackPanel>
         <StackPanel x:Name="SketchBar" Orientation="Horizontal" Spacing="4" IsVisible="False">
@@ -69,6 +77,24 @@
           <Button x:Name="UndoStroke" Content="UNDO" />
           <Button x:Name="ClearDrawing" Content="CLEAR" />
         </StackPanel>
+        <Border x:Name="ObjectBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10" Width="250" HorizontalAlignment="Left" IsVisible="False">
+          <StackPanel Spacing="10">
+            <StackPanel x:Name="ObjectList" Spacing="4" />
+            <StackPanel x:Name="ObjectTools" Spacing="4">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <TextBlock x:Name="ObjectSizeText" Width="68" FontSize="12" VerticalAlignment="Center" />
+                <Slider x:Name="ObjectSize" Grid.Column="1" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.25" />
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button x:Name="OtherLimb" Classes="small" Background="{StaticResource Raised}" Content="OTHER LIMB" />
+                <Button x:Name="ResetObject" Classes="small" Background="{StaticResource Raised}" Content="RESET" />
+                <Button x:Name="RemoveObject" Classes="small" Background="{StaticResource Raised}" Content="REMOVE" />
+              </StackPanel>
+            </StackPanel>
+            <WrapPanel x:Name="ObjectChoices" ItemSpacing="4" LineSpacing="4" />
+            <TextBlock x:Name="NoObjects" Text="There are no objects in the objects folder." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Quiet}" />
+          </StackPanel>
+        </Border>
       </StackPanel>
       <TextBlock x:Name="Hint" Text="Drag to turn, scroll to zoom" Foreground="{StaticResource Quiet}" FontSize="12" IsHitTestVisible="False"
                  TextWrapping="Wrap" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16,0,16,52" />
@@ -133,19 +159,13 @@
                 <TextBlock Classes="label" Text="Goal, what the AI should aim for" />
                 <TextBox x:Name="NewGoal" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="160" />
               </StackPanel>
-              <StackPanel x:Name="BodyChoice" Spacing="14">
-              <StackPanel>
+              <StackPanel x:Name="BodyChoice">
                 <TextBlock Classes="label" Text="Body" />
                 <WrapPanel x:Name="BodyButtons" ItemSpacing="4" LineSpacing="4" />
               </StackPanel>
-              <StackPanel>
-                <TextBlock Classes="label" Text="Holding" />
-                <WrapPanel x:Name="ObjectButtons" ItemSpacing="4" LineSpacing="4" />
-              </StackPanel>
-              </StackPanel>
               <StackPanel x:Name="LengthChoice">
-                <TextBlock Classes="label" Text="Length in seconds" />
-                <TextBox x:Name="NewLength" Width="110" HorizontalAlignment="Left" />
+                <TextBlock Classes="label" Text="Length in seconds. AUTO lets the AI decide" />
+                <TextBox x:Name="NewLength" PlaceholderText="AUTO" Width="110" HorizontalAlignment="Left" />
               </StackPanel>
               <StackPanel x:Name="PlaceChoice">
                 <TextBlock Classes="label" Text="Saved in" />
@@ -162,6 +182,16 @@
         <StackPanel Spacing="16">
           <TextBlock x:Name="TellText" TextWrapping="Wrap" />
           <Button x:Name="TellClose" Content="CLOSE" HorizontalAlignment="Right" />
+        </StackPanel>
+      </Border>
+      <Border x:Name="CloseDialog" Classes="dialog" IsVisible="False">
+        <StackPanel Spacing="16">
+          <TextBlock TextWrapping="Wrap" Text="The AI is still working. Questi can close its window now and end when the AI is done. New versions are saved." />
+          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+            <Button x:Name="CloseStay" Content="STAY" />
+            <Button x:Name="CloseStop" Content="STOP THE AI" />
+            <Button x:Name="CloseLater" Classes="main" Content="LET IT FINISH" />
+          </StackPanel>
         </StackPanel>
       </Border>
       <Border x:Name="PictureDialog" Classes="dialog" Width="NaN" Margin="32" IsVisible="False">

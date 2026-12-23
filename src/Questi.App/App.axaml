@@ -12,6 +12,25 @@
     <SolidColorBrush x:Key="Line" Color="#30353F" />
     <SolidColorBrush x:Key="Text" Color="#ECEEF1" />
     <SolidColorBrush x:Key="Quiet" Color="#969DAA" />
+    <CornerRadius x:Key="OverlayCornerRadius">0</CornerRadius>
+    <CornerRadius x:Key="SliderThumbCornerRadius">0</CornerRadius>
+    <CornerRadius x:Key="SliderTrackCornerRadius">0</CornerRadius>
+    <x:Double x:Key="SliderHorizontalThumbWidth">8</x:Double>
+    <x:Double x:Key="SliderHorizontalThumbHeight">18</x:Double>
+    <SolidColorBrush x:Key="SliderThumbBackground" Color="#E5383B" />
+    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#F04B4E" />
+    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#F04B4E" />
+    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#E5383B" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#F04B4E" />
+    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#F04B4E" />
+    <SolidColorBrush x:Key="SliderTrackFill" Color="#59606E" />
+    <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#59606E" />
+    <SolidColorBrush x:Key="SliderTrackFillPressed" Color="#59606E" />
+    <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#272B33" />
+    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#30353F" />
+    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#333843" />
+    <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#333843" />
+    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#333843" />
   </Application.Resources>
 
   <Application.Styles>
@@ -82,6 +101,17 @@
       <Setter Property="Focusable" Value="False" />
       <Setter Property="RenderTransform" Value="none" />
     </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Background" Value="{StaticResource Raised}" />
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="11,7,0,7" />
+    </Style>
+    <Style Selector="ComboBox:pointerover /template/ Border#Background">
+      <Setter Property="Background" Value="{StaticResource Hovered}" />
+    </Style>
+
     <Style Selector="Button.small">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Padding" Value="7,5,10,5" />

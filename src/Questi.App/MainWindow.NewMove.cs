@@ -17,7 +17,6 @@ public partial class MainWindow
     private Making _making;
     private string _importScene = "";
     private Rig? _newBody;
-    private string _newHolding = "";
     private string _newParent = "";
 
     private void PrepareNewMove()
@@ -60,7 +59,7 @@ public partial class MainWindow
         LengthChoice.IsVisible = making == Making.Move;
         BodyChoice.IsVisible = making != Making.Project;
         NameChoice.IsVisible = true;
-        NewLength.Text = "1.0";
+        NewLength.Text = "";
         NewGoal.Text = "";
         if (making != Making.Project) OfferBodies();
         if (making == Making.Import) OfferImports();
@@ -80,20 +79,16 @@ public partial class MainWindow
     private void OfferBodies()
     {
         var last = _project!.ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description;
-        Fill(BodyButtons, _library.Bodies, b => b.Name, b => ChooseNewBody(b, null));
+        Fill(BodyButtons, _library.Bodies, b => b.Name, b => _newBody = b);
         var index = Math.Max(0, _library.Bodies.ToList().FindIndex(b => b.Name == last?.Body));
         Mark(BodyButtons, BodyButtons.Children[index]);
-        ChooseNewBody(_library.Bodies[index], last?.Holding);
+        _newBody = _library.Bodies[index];
     }
 
-    private void ChooseNewBody(Rig body, string? holding)
+    private string HoldingFor(bool imported)
     {
-        _newBody = body;
-        var ways = _library.WaysToHold(body);
-        Fill(ObjectButtons, ways, w => w.Name, w => _newHolding = w.Name);
-        var index = Math.Max(0, ways.ToList().FindIndex(w => w.Name == holding));
-        Mark(ObjectButtons, ObjectButtons.Children[index]);
-        _newHolding = ways[index].Name;
+        var ways = _library.WaysToHold(_newBody!);
+        return (imported ? ways[0] : ways[^1]).Name;
     }
 
     private void OfferImports()
@@ -141,12 +136,15 @@ public partial class MainWindow
                     Tell(NewProblem, TryOpen(Project.Create(NewFolder, new ProjectDescription(name, goal)).Folder));
                     break;
                 case Making.Move:
-                    if (!double.TryParse((NewLength.Text ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var length))
+                    var wanted = (NewLength.Text ?? "").Trim().Replace(',', '.');
+                    var auto = wanted.Length == 0 || wanted.Equals("auto", StringComparison.OrdinalIgnoreCase);
+                    var length = 1.0;
+                    if (!auto && !double.TryParse(wanted, NumberStyles.Float, CultureInfo.InvariantCulture, out length))
                     {
-                        Tell(NewProblem, "Write the length as a number, such as 0.7.");
+                        Tell(NewProblem, "Write the length as a number, such as 0.7, or leave it empty for AUTO.");
                         return;
                     }
-                    OpenMade([_project!.AddMove(new MoveDescription(name, goal, null, null, _newBody!.Name, _newHolding, length))]);
+                    OpenMade([_project!.AddMove(new MoveDescription(name, goal, null, null, _newBody!.Name, HoldingFor(false), length, auto))]);
                     break;
                 default:
                     Import(name, goal);
@@ -173,7 +171,7 @@ public partial class MainWindow
             return;
         }
         OpenMade(chosen.Select(m => _project!.AddMove(new MoveDescription(
-            chosen.Count == 1 ? name : _project.FreeMoveName(m.Name), goal, m.Name, _importScene, _newBody!.Name, _newHolding))).ToList());
+            chosen.Count == 1 ? name : _project.FreeMoveName(m.Name), goal, m.Name, _importScene, _newBody!.Name, HoldingFor(true)))).ToList());
     }
 
     private void OpenMade(IReadOnlyList<Move> made)

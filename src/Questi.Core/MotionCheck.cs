@@ -29,6 +29,9 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
     private const double TouchingFloor = 0.1;
     private const double IntoFloor = 0.12;
     private const double Slide = 0.15;
+    private const float SameHeight = 0.02f;
+    private const double SmallMiss = 0.05;
+    private const double BigMiss = 0.2;
 
     private readonly Skeleton _skeleton = new(take.Body);
 
@@ -42,7 +45,7 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
     }
 
     public IReadOnlyList<Finding> Run() =>
-        Turns().Concat(Bends()).Concat(BodyCrossings()).Concat(BladeCrossings()).Concat(Floor()).Concat(GoodPartsChanged())
+        Turns().Concat(Bends()).Concat(BodyCrossings()).Concat(BladeCrossings()).Concat(Floor()).Concat(Reaches()).Concat(GoodPartsChanged())
             .OrderBy(f => f.Level).ThenBy(f => f.From).ThenBy(f => f.Part).ToList();
 
     private static Dictionary<string, List<(double Time, double Degrees)>> TurnsPerFrame(Take take)
@@ -158,29 +161,50 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
             foreach (var run in Runs(times, heights.Select(h => -h).ToList(), IntoFloor))
                 yield return new Finding(Level.Look, "floor", part, run.From, run.To, run.At, run.Worst,
                     Text($"{part} goes {run.Worst:0.00} into the floor"));
-            foreach (var finding in Slides(part, times, worlds, heights)) yield return finding;
+            foreach (var finding in Slides(part, take.Body.Parts[part], times, worlds, heights)) yield return finding;
         }
     }
 
-    private static IEnumerable<Finding> Slides(string part, IReadOnlyList<double> times, List<Dictionary<string, Xf>> worlds, List<double> heights)
+    private IEnumerable<Finding> Reaches()
+    {
+        foreach (var stand in take.Planted)
+        {
+            var times = take.Times(Take.FrameRate).Where(t => t >= stand.From && t <= stand.To).ToList();
+            foreach (var run in Runs(times, times.Select(t => take.Missing(stand.Part, t)).ToList(), SmallMiss))
+                yield return new Finding(run.Worst >= BigMiss ? Level.Problem : Level.Look, "reach", stand.Part, run.From, run.To, run.At, run.Worst,
+                    Text($"{stand.Part} is planted, but the leg is {run.Worst:0.00} too short or too folded to stay there. Move the hips, or plant it for a shorter time"));
+        }
+    }
+
+    private static IEnumerable<Finding> Slides(string part, Vector3 size, IReadOnlyList<double> times, List<Dictionary<string, Xf>> worlds, List<double> heights)
     {
         for (var start = 0; start < times.Count; start++)
         {
             if (heights[start] > TouchingFloor) continue;
             var end = start;
             while (end + 1 < times.Count && heights[end + 1] <= TouchingFloor) end++;
-            var (far, farAt, path) = (0.0, start, 0.0);
+            var (far, farAt, path, slipped) = (0.0, start, 0.0, Vector3.Zero);
             for (var i = start + 1; i <= end; i++)
             {
-                path += Flat(worlds[i][part].Position - worlds[i - 1][part].Position);
-                var distance = Flat(worlds[i][part].Position - worlds[start][part].Position);
-                if (distance > far) (far, farAt) = (distance, i);
+                var slip = Slip(worlds[i - 1][part], worlds[i][part], size);
+                path += Flat(slip);
+                slipped += slip;
+                if (Flat(slipped) > far) (far, farAt) = (Flat(slipped), i);
             }
             if (far >= Slide)
                 yield return new Finding(Level.Look, "slide", part, times[start], times[end], times[farAt], far,
                     Text($"{part} slides {far:0.00} away while on the floor, {path:0.00} in total"));
             start = end;
         }
+    }
+
+    private static Vector3 Slip(Xf before, Xf after, Vector3 size)
+    {
+        var corners = Enumerable.Range(0, 8).Select(i => Box.Corner(size, i))
+            .Select(c => (Height: (before.Apply(c).Y + after.Apply(c).Y) / 2, Moved: after.Apply(c) - before.Apply(c))).ToList();
+        var lowest = corners.Min(c => c.Height);
+        var touching = corners.Where(c => c.Height < lowest + SameHeight).ToList();
+        return touching.Aggregate(Vector3.Zero, (sum, c) => sum + c.Moved) / touching.Count;
     }
 
     private IEnumerable<Finding> GoodPartsChanged()

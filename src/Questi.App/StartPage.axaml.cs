@@ -58,10 +58,13 @@ public partial class StartPage : UserControl
         });
     }
 
+    public AiBar Ai => AiChoices;
+
     public void ShowSending(string text, bool possible)
     {
         SendAll.Content = text;
         SendAll.IsEnabled = possible;
+        Avalonia.Threading.Dispatcher.UIThread.Post(SendAll.InvalidateMeasure, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     private void Fill(IReadOnlyList<string> folders, List<string> problems, Func<string, Control> card)

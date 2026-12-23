@@ -1,9 +1,19 @@
+using System.Text.Json.Serialization;
+
 namespace Questi.Core;
 
-public sealed record MoveDescription(string Name, string Goal, string? From, string? While, string Body, string Holding, double Length = 1)
+public sealed record MoveDescription(string Name, string Goal, string? From, string? While, string Body, string Holding, double Length = 1, bool? AutoLength = null)
 {
     public const double Shortest = 0.1;
     public const double Longest = 60;
+
+    [JsonIgnore]
+    public string? LengthInWords => AutoLength switch
+    {
+        true => "Length: yours to decide. Choose what fits the motion, the length of the empty pose means nothing.",
+        false => FormattableString.Invariant($"Length: the user wants {Length:0.###} s. Keep it unless a comment asks for another."),
+        _ => null,
+    };
 }
 
 public sealed class Move
@@ -78,15 +88,26 @@ public sealed class Move
 
     public Take PlayDraft(Library library) => ReadDraft().Play($"{Description.Name}, draft", ChooseBody(library));
 
-    public Animation ReadDraft() => File.Exists(DraftPath) ? Animation.Read(DraftPath)
-        : throw new ProjectProblem($"{Description.Name} has no draft. Make one with: questi draft");
+    public bool HasDraft => File.Exists(DraftPath);
+
+    public Animation ReadDraft() => HasDraft ? Animation.Read(DraftPath)
+        : throw new ProjectProblem($"{Description.Name} has no draft.");
+
+    public Animation ReadAsAnimation(Library library, int? version = null)
+    {
+        var from = version ?? LatestVersion;
+        return ReadVersion(from) ?? (Description.From is null ? EmptyAnimation(library) : Animation.From(Play(library, from)));
+    }
 
     public Animation StartDraft(Library library, int? version = null, double? length = null)
     {
-        var from = version ?? LatestVersion;
-        var animation = ReadVersion(from) ?? (Description.From is null ? EmptyAnimation(library) : Animation.From(Play(library, from)));
+        var animation = ReadAsAnimation(library, version);
+        return KeepDraft(library, length is { } wanted ? animation.WithLength(wanted) : animation);
+    }
+
+    public Animation KeepDraft(Library library, Animation animation)
+    {
         animation = animation with { By = null, Changes = null, Saved = null };
-        if (length is { } wanted) animation = animation.WithLength(wanted);
         animation.Play(Description.Name, ChooseBody(library));
         File.WriteAllText(DraftPath, animation.Write());
         return animation;
@@ -128,8 +149,39 @@ public sealed class Move
     private Rig ChooseBody(Library library)
     {
         var body = Find(library.Bodies, b => b.Name, Description.Body, "body");
-        return Find(library.WaysToHold(body), w => w.Name, Description.Holding, "object").Body;
+        return File.Exists(ObjectsPath) ? BodyWith(library, ReadObjects(library))
+            : Find(library.WaysToHold(body), w => w.Name, Description.Holding, "object").Body;
     }
+
+    public Rig BodyWith(Library library, PlacedObjects placed)
+    {
+        var body = Find(library.Bodies, b => b.Name, Description.Body, "body");
+        foreach (var item in placed.Objects)
+            if (!body.Parts.ContainsKey(item.Limb)) throw new ProjectProblem($"{item.Object} belongs to {item.Limb}, which the body does not have.");
+        return body with
+        {
+            Props = [.. body.Props, .. placed.Objects.SelectMany(o => o.Pieces(Find(library.Objects, m => m.Name, o.Object, "object")))],
+        };
+    }
+
+    public PlacedObjects ReadObjects(Library library)
+    {
+        if (File.Exists(ObjectsPath)) return ProjectFiles.Read<PlacedObjects>(ObjectsPath);
+        var held = library.Objects.FirstOrDefault(o => o.Name == Description.Holding);
+        return held is null || held.Props.Count == 0 ? PlacedObjects.None : PlacedObjects.None.Add(held.Name, held.Props[0].Owner, Xf.Identity);
+    }
+
+    public PlacedObjects ChangeObjects(Library library, Func<PlacedObjects, PlacedObjects> change) => ProjectFiles.Alone(ObjectsPath, () =>
+    {
+        var changed = change(ReadObjects(library));
+        BodyWith(library, changed);
+        ProjectFiles.Write(ObjectsPath, changed);
+        return changed;
+    });
+
+    public DateTime ObjectsChanged => File.GetLastWriteTimeUtc(ObjectsPath);
+
+    private string ObjectsPath => Path.Combine(Folder, "objects.json");
 
     private string VersionPath(int version) => Path.Combine(VersionsFolder, $"v{version:000}.json");
 

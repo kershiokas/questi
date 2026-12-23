@@ -7,8 +7,16 @@ public sealed class Mistake(string message) : Exception(message);
 public sealed class Arguments
 {
     private readonly Dictionary<string, string> _options = [];
+    private readonly bool _typed = true;
 
     public IReadOnlyList<string> Words { get; }
+
+    public Arguments(IReadOnlyDictionary<string, string> options, params string[] words)
+    {
+        _options = new Dictionary<string, string>(options);
+        _typed = false;
+        Words = words;
+    }
 
     public Arguments(IEnumerable<string> args, IReadOnlyCollection<string> withValue, IReadOnlyCollection<string> switches)
     {
@@ -32,6 +40,8 @@ public sealed class Arguments
         Words = words;
     }
 
+    public string Say(string name) => _typed ? $"--{name}" : $"\"{name}\"";
+
     public bool Has(string name) => _options.ContainsKey(name);
 
     public string? Text(string name) => _options.GetValueOrDefault(name);
@@ -42,7 +52,7 @@ public sealed class Arguments
     public int Whole(string name, int otherwise, int least, int most)
     {
         var number = Number(name, otherwise);
-        if (number < least || number > most || number % 1 != 0) throw new Mistake($"--{name} must be a whole number from {least} to {most}.");
+        if (number < least || number > most || number % 1 != 0) throw new Mistake($"{Say(name)} must be a whole number from {least} to {most}.");
         return (int)number;
     }
 

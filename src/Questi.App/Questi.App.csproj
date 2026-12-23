@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Questi.Core/Questi.Core.csproj" />
+    <ProjectReference Include="../Questi.Cli/Questi.Cli.csproj" />
   </ItemGroup>
 
 </Project>

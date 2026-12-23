@@ -13,6 +13,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Questi.Core/Questi.Core.csproj" />
+    <ProjectReference Include="../../src/Questi.Cli/Questi.Cli.csproj" />
   </ItemGroup>
 
 </Project>

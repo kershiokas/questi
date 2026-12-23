@@ -24,7 +24,7 @@ public sealed record KeyPose(
 public sealed record Animation(
     double Length, IReadOnlyList<KeyPose> Poses, double? Floor = null,
     IReadOnlyList<Stretch>? Stretches = null, IReadOnlyDictionary<string, double>? Delays = null,
-    string? By = null, string? Changes = null, DateTime? Saved = null)
+    string? By = null, string? Changes = null, DateTime? Saved = null, IReadOnlyList<Planted>? Planted = null)
 {
     private const int MostPoses = 400;
 
@@ -40,15 +40,17 @@ public sealed record Animation(
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, false) },
     };
 
-    public static Animation Read(string path)
+    public static Animation Read(string path) => Parse(File.ReadAllText(path), Path.GetFileName(path));
+
+    public static Animation Parse(string text, string name)
     {
         try
         {
-            return JsonSerializer.Deserialize<Animation>(File.ReadAllText(path), Format) ?? throw new JsonException("The file is empty.");
+            return JsonSerializer.Deserialize<Animation>(text, Format) ?? throw new JsonException("The file is empty.");
         }
         catch (JsonException problem)
         {
-            throw new ProjectProblem($"{Path.GetFileName(path)} cannot be read. {problem.Message}");
+            throw new ProjectProblem($"{name} cannot be read. {problem.Message}");
         }
     }
 
@@ -58,7 +60,7 @@ public sealed record Animation(
         if (problems.Count > 0) throw new ProjectProblem("The animation has mistakes:\n" + string.Join("\n", problems.Take(12).Select(p => "  " + p)));
         var angles = new BodyAngles(body);
         var tracks = Tracks().Select(t => (Part: t.Key, Track: t.Value, Delay: Delays?.GetValueOrDefault(t.Key) ?? 0)).ToList();
-        return new Take(title, body, Length, (float?)Floor, Stretches ?? [], time =>
+        Dictionary<string, Xf> Free(double time)
         {
             var pose = new Dictionary<string, Xf>(tracks.Count);
             foreach (var (part, track, delay) in tracks)
@@ -67,7 +69,11 @@ public sealed record Animation(
                 pose[part] = new Xf(new Vector3((float)v[3], (float)v[4], (float)-v[5]), angles.Turn(part, new PartAngles(v[0], v[1], v[2])));
             }
             return pose;
-        });
+        }
+
+        if (Planted is not { Count: > 0 } planted) return new Take(title, body, Length, (float?)Floor, Stretches ?? [], Free);
+        var planting = new Planting(body, Length, (float)Floor!.Value, planted, Free);
+        return new Take(title, body, Length, (float?)Floor, Stretches ?? [], planting.Pose) { Planted = planted, Missing = planting.Missing };
     }
 
     public Animation WithLength(double length)
@@ -79,6 +85,7 @@ public sealed record Animation(
             Length = length,
             Poses = Poses.Select(p => p with { At = Scaled(p.At) }).ToList(),
             Stretches = Stretches?.Select(s => s with { From = Scaled(s.From), To = Scaled(s.To) }).ToList(),
+            Planted = Planted?.Select(p => p with { From = Scaled(p.From), To = Scaled(p.To) }).ToList(),
         };
     }
 
@@ -94,6 +101,10 @@ public sealed record Animation(
         if (Stretches is { Count: > 0 })
             text.Append("  \"stretches\": [\n" + string.Join(",\n", Stretches.Select(s =>
                 $"    {{ \"name\": {JsonSerializer.Serialize(s.Name, Format)}, \"from\": {Number(s.From)}, \"to\": {Number(s.To)} }}")) + "\n  ],\n");
+        if (Planted is { Count: > 0 })
+            text.Append("  \"planted\": [\n" + string.Join(",\n", Planted.Select(p =>
+                $"    {{ \"part\": {JsonSerializer.Serialize(p.Part, Format)}, \"from\": {Number(p.From)}, \"to\": {Number(p.To)}"
+                + (p.Place is { } place ? $", \"place\": [{string.Join(", ", place.Select(Number))}]" : "") + (p.Toes ? ", \"toes\": true" : "") + " }")) + "\n  ],\n");
         if (Delays is { Count: > 0 }) Line("delays", Delays);
         text.Append("  \"poses\": [\n" + string.Join(",\n", Poses.Select(WritePose)) + "\n  ]\n}\n");
         return text.ToString();
@@ -214,9 +225,27 @@ public sealed record Animation(
             if (!known.Contains(part)) problems.Add($"\"delays\" names the part \"{part}\", which the body does not have.");
             if (delay is < 0 or > 0.5) problems.Add($"The delay of {part} must be from 0 to 0.5 seconds.");
         }
+        problems.AddRange(FindPlantingProblems(body));
         foreach (var stretch in Stretches ?? [])
             if (stretch.From < 0 || stretch.To > Length + 1e-6 || stretch.From >= stretch.To) problems.Add($"The stretch \"{stretch.Name}\" must lie inside the length, with \"from\" before \"to\".");
         return problems;
+    }
+
+    private IEnumerable<string> FindPlantingProblems(Rig body)
+    {
+        if (Planted is not { Count: > 0 } planted) yield break;
+        if (Floor is null) yield return "\"planted\" needs \"floor\", the height the feet stand on.";
+        var feet = Planting.FeetOf(body);
+        foreach (var stand in planted)
+        {
+            var which = Say($"The planted {stand.Part} from {stand.From} to {stand.To}");
+            if (!feet.Contains(stand.Part)) yield return $"\"planted\" names \"{stand.Part}\". It works for: {(feet.Count == 0 ? "nothing on this body" : string.Join(", ", feet))}.";
+            if (stand.From < 0 || stand.To > Length + 1e-6 || stand.From >= stand.To) yield return $"{which} must lie inside the length, with \"from\" before \"to\".";
+            if (stand.Place is { Length: not 2 }) yield return $"{which}: \"place\" needs two numbers, right and forward.";
+        }
+        foreach (var foot in planted.GroupBy(p => p.Part).Select(g => g.OrderBy(p => p.From).ToList()))
+            for (var i = 1; i < foot.Count; i++)
+                if (foot[i].From < foot[i - 1].To - 1e-6) yield return Say($"{foot[i].Part} is planted twice at {foot[i].From} s.");
     }
 
     private static string WritePose(KeyPose pose)
