@@ -208,9 +208,10 @@ public sealed partial class Commands
     {
         var project = NeedProject(args);
         if (args.Words.Count == 0) throw new Mistake("What is the move called? Write: questi new \"Kick\"");
+        library.NeedBodies();
         var last = project.ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description;
         var body = args.Text("body") is null && last is not null && library.Bodies.FirstOrDefault(b => b.Name == last.Body) is { } same ? same
-            : args.Text("body") is { } name ? Arguments.Pick(library.Bodies, b => b.Name, name, "body") : library.Bodies[0];
+            : args.Text("body") is { } name ? Arguments.Pick(library.Bodies, b => b.Name, name, "body") : library.NeedBodies();
         var move = project.AddMove(library, new MoveDescription(
             string.Join(' ', args.Words).Trim(), args.Text("goal")?.Trim() ?? "", null, body.Name, args.Number("length", 1), !args.Has("length")));
         var say = new Answer();

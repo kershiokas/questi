@@ -76,7 +76,7 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal(3, notes.Add(Elbow, "Three", 1).Comments[^1].Id);
     }
 
-    [Fact]
+    [PersonFact]
     public void ANewMoveIsAnEmptyPoseOnTheFloor()
     {
         var library = Library.Load();

@@ -18,7 +18,7 @@ public sealed class SwapTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    [Fact]
+    [PersonFact]
     public void AllVersionsKeepPlayingAfterASwap()
     {
         var move = Passing(new ObjectHold("Sword", 0.5, "LeftHand"));
@@ -35,7 +35,7 @@ public sealed class SwapTests : IDisposable
         Assert.Contains(after.Body.Props, p => p.Name == "Lance");
     }
 
-    [Fact]
+    [PersonFact]
     public void TheGripStaysWhereTheHandExpectsItWhateverTheLength()
     {
         var move = Passing(new ObjectHold("Sword", 0, Place: [1.5, -0.5, 1], Way: [0, -0.6, 0.8]), new ObjectHold("Sword", 0.5, "RightHand"));
@@ -48,7 +48,7 @@ public sealed class SwapTests : IDisposable
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void AChangeThatBreaksAVersionIsRefused()
     {
         var move = Passing(new ObjectHold("Sword", 0.5, "LeftHand"));
@@ -62,7 +62,7 @@ public sealed class SwapTests : IDisposable
         Assert.Empty(other.ReadObjects().Objects);
     }
 
-    [Fact]
+    [PersonFact]
     public void ASecondObjectDoesNotRenameTheFirst()
     {
         var move = Passing(new ObjectHold("Sword", 0.5, "LeftHand"));

@@ -32,11 +32,14 @@ desktop.ini
 *.log
 *.blend
 *.blend1
-/skeletons/*.rbxm
+/skeletons/
 /sheets/
 /external/
 /build/
 /presets/
-/rigs/
+/rigs/*
+!/rigs/Male.glb
+!/rigs/Female.glb
+!/rigs/CREDITS.txt
 /objects/*
 !/objects/sword.json

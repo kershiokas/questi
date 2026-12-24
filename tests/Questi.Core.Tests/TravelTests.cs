@@ -13,7 +13,7 @@ public sealed class TravelTests : IDisposable
         if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
     }
 
-    [Fact]
+    [PersonFact]
     public void TheBodyStaysOverItsSpotAndTheTravelBringsItBack()
     {
         foreach (var (body, carrier) in new[] { (Data.R15, "LowerTorso"), (Invented.Animal(), "barrel"), (Rig.Load(Path.Combine(Data.Folder, "skeletons", "r6.json")), "Torso") })
@@ -34,7 +34,7 @@ public sealed class TravelTests : IDisposable
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void ABodyThatOnlySwaysOrRisesDoesNotTravel()
     {
         Take Play(double[] to) => new Animation(1, [Pose(0, "LowerTorso", [0, 0, 0]), Pose(1, "LowerTorso", to)]).Play("T", Data.R15);
@@ -43,7 +43,7 @@ public sealed class TravelTests : IDisposable
         Assert.NotNull(Travel.Of(Play([2, 0, 0])));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheFilesFitTogether()
     {
         var project = Project.Create(Path.Combine(_folder, "trip"), new ProjectDescription("Trip", ""));

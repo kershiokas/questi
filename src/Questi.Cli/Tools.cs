@@ -17,6 +17,8 @@ public sealed class Tools(string? onlyProject, string? signature = null)
     private const string AboutViews = "From front, back, left, right, top, corner. Normally front, right, top";
     private const string AboutClose = "Zoom in on the body";
     private const string AboutTrail = "Points whose way is shown as one dot per frame, at most 4: parts, named points or \"object on RightHand\". Normally the two ends that travel furthest, [\"none\"] for no trails";
+    private const string AboutHeight = "Height in units, otherwise as in the file. A Roblox person is 5 high, Blender files are often in metres";
+    private const string AboutTurn = "0, 90, 180 or 270 degrees from the file, if it faces the wrong way";
     private const string AboutFrames = "How many frames, spread to where most happens";
     private const string AboutComment = "Only the moment and body part of this comment. For a drawing or reference: that picture with the wanted version";
 
@@ -36,7 +38,10 @@ public sealed class Tools(string? onlyProject, string? signature = null)
         yield return Tool("look_at_reference", LookAtReference, true);
         yield return Tool("compare", Compare, true);
         yield return Tool("export", Export, false);
-        if (onlyProject is null) yield return Tool("import_animation", ImportAnimation, false);
+        if (onlyProject is not null) yield break;
+        yield return Tool("import_animation", ImportAnimation, false);
+        yield return Tool("import_body", ImportBody, false);
+        yield return Tool("set_body", SetBody, false);
     }
 
     private McpServerTool Tool(string name, Delegate work, bool onlyReads)
@@ -245,6 +250,21 @@ public sealed class Tools(string? onlyProject, string? signature = null)
         [Description(AboutProject)] string? project = null) =>
         ForProject(project, (commands, chosen) => [commands.Import(Options(chosen, null, [file], ("name", name), ("body", body)))]);
 
+    [Description("Adds a character, animal, machine or other body from a file, for all projects. Shows it next to a known body, and its parts.")]
+    private CallToolResult ImportBody(
+        [Description("Full path of a .glb with bones, or a Roblox .rbxm or .rbxmx")] string file,
+        [Description("Otherwise the name of the file")] string? name = null,
+        [Description(AboutHeight)] double? height = null,
+        [Description(AboutTurn)] int? turn = null) =>
+        Safely(() => [new Commands(Library.Load(), new ToolSpeech(false)).ImportBody(Given([file], ("name", name), ("height", height), ("turn", turn)))]);
+
+    [Description("Shows a body, or changes its size and front. Only possible while no move with an animation uses it.")]
+    private CallToolResult SetBody(
+        string body,
+        [Description(AboutHeight)] double? height = null,
+        [Description(AboutTurn)] int? turn = null) =>
+        Safely(() => [new Commands(Library.Load(), new ToolSpeech(false)).Body(Given([body], ("height", height), ("turn", turn)))]);
+
     private CallToolResult ForProject(string? wanted, Func<Commands, Project, IReadOnlyList<Answer>> work) => Safely(() =>
     {
         var library = Library.Load();
@@ -287,8 +307,13 @@ public sealed class Tools(string? onlyProject, string? signature = null)
 
     private static Arguments Options(Project project, string? move, string[]? words = null, params (string Name, object? Value)[] options)
     {
-        var given = new Dictionary<string, string> { ["project"] = project.Folder };
-        if (move is not null) given["move"] = move;
+        (string, object?)[] place = [("project", project.Folder), ("move", move)];
+        return Given(words ?? [], [.. place, .. options]);
+    }
+
+    private static Arguments Given(string[] words, params (string Name, object? Value)[] options)
+    {
+        var given = new Dictionary<string, string>();
         foreach (var (name, value) in options)
         {
             if (value is null or false) continue;
@@ -300,7 +325,7 @@ public sealed class Tools(string? onlyProject, string? signature = null)
                 _ => Convert.ToString(value, CultureInfo.InvariantCulture)!,
             };
         }
-        return new Arguments(given, words ?? []);
+        return new Arguments(given, words);
     }
 
     private static CallToolResult Safely(Func<IReadOnlyList<Answer>> work)

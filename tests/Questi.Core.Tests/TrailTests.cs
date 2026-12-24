@@ -5,7 +5,7 @@ namespace Questi.Core.Tests;
 
 public sealed class TrailTests
 {
-    [Fact]
+    [PersonFact]
     public void TheTwoEndsThatTravelFurthestAreFollowed()
     {
         var take = Swing(Data.R15);
@@ -17,7 +17,7 @@ public sealed class TrailTests
         Assert.Empty(Trail.OfFurthest(Take.Empty("T", Data.R15, 1), 0, 1));
     }
 
-    [Fact]
+    [PersonFact]
     public void WideGapsAreFast()
     {
         var take = new Animation(1, [Pose(0, 0), Pose(0.8, 20), Pose(1, 110)]).Play("T", Data.R15);
@@ -29,7 +29,7 @@ public sealed class TrailTests
         static KeyPose Pose(double at, double bend) => new(at, Parts: new Dictionary<string, PartPose> { ["RightUpperArm"] = new(bend) });
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectIsFollowedInsteadOfTheLimbThatHoldsIt()
     {
         var ball = new Prop("ball", "RightHand", Vector3.One, new Xf(new Vector3(0, -3, 0), Quaternion.Identity), null, null);
@@ -52,7 +52,7 @@ public sealed class TrailTests
         static Dictionary<string, PartPose> Leg(double side) => new() { ["k3"] = new(Side: side) };
     }
 
-    [Fact]
+    [PersonFact]
     public void DotsAreDrawnOnTopOfTheBody()
     {
         var take = Swing(Data.R15);

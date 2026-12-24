@@ -19,7 +19,7 @@ public sealed class PresetTests : IDisposable
 
     private static PlacedObjects Pair => PlacedObjects.None.Add("Sword", "RightHand", Place, 0.8).Add("Sword", "LeftFoot", Xf.Identity);
 
-    [Fact]
+    [PersonFact]
     public void APresetMadeInOneProjectWorksInAnother()
     {
         var made = Add(MakeProject("a"), "First").ChangeObjects(_library, _ => Pair);
@@ -30,7 +30,7 @@ public sealed class PresetTests : IDisposable
         Assert.All(fit.Objects, o => Assert.Null(o.Called));
     }
 
-    [Fact]
+    [PersonFact]
     public void UsingAPresetKeepsWhatIsThereAndSkipsTheSameObjectOnTheSameLimb()
     {
         var there = PlacedObjects.None.Add("Sword", "RightHand", Xf.Identity).Add("Sword", "Head", Xf.Identity);
@@ -41,7 +41,7 @@ public sealed class PresetTests : IDisposable
         Assert.Equal(2, PlacedObjects.None.With(PlacedObjects.None.Add("Sword", "Head", Place).Add("Sword", "Head", Xf.Identity).Objects).Objects.Count);
     }
 
-    [Fact]
+    [PersonFact]
     public void OnePresetHoldsAVersionForEachBody()
     {
         _library.Presets.Save("Set", Person, Pair);
@@ -57,7 +57,7 @@ public sealed class PresetTests : IDisposable
         Assert.NotNull(_library.Presets.Find("Set")!.FitFor(Other));
     }
 
-    [Fact]
+    [PersonFact]
     public void ChangingOrDeletingAPresetLeavesMovesAlone()
     {
         _library.Presets.Save("Set", Person, Pair);
@@ -71,7 +71,7 @@ public sealed class PresetTests : IDisposable
         Assert.Equal("Sword on RightHand, Sword on LeftFoot", move.ReadObjects().InWords);
     }
 
-    [Fact]
+    [PersonFact]
     public void NewMovesStartWithThePresetOfTheProject()
     {
         _library.Presets.Save("Set", Person, Pair);
@@ -86,7 +86,7 @@ public sealed class PresetTests : IDisposable
         Assert.Equal(40, Project.Open(project.Folder).Gravity);
     }
 
-    [Fact]
+    [PersonFact]
     public void DamagedPresetsAreReportedAndNotOverwritten()
     {
         _library.Presets.Save("Good", Person, Pair);
@@ -99,7 +99,7 @@ public sealed class PresetTests : IDisposable
         Assert.Equal("{ \"name\": \"Bad\"", File.ReadAllText(bad));
     }
 
-    [Fact]
+    [PersonFact]
     public void EmptyNamesAndEmptySetsAreRefused()
     {
         Assert.Throws<ProjectProblem>(() => _library.Presets.Save(" . ", Person, Pair));
@@ -108,7 +108,7 @@ public sealed class PresetTests : IDisposable
         Assert.Empty(_library.Presets.Read());
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectStartsWhereThePartCanHoldItWithoutKnowingItsName()
     {
         var sword = Real.Objects.Single(o => o.Name == "Sword");
@@ -124,7 +124,7 @@ public sealed class PresetTests : IDisposable
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void MarkedGripsMeetWhenAnObjectIsPaired()
     {
         var mark = NamedPoint.New("Handle", "", new Xf(new Vector3(0.1f, 0.4f, 0), Quaternion.Identity), false) with { Grip = true };
@@ -135,7 +135,7 @@ public sealed class PresetTests : IDisposable
         Assert.True((start.Apply(mark.Offset.Position) - palm.Offset.Position).Length() < 1e-5f);
     }
 
-    [Fact]
+    [PersonFact]
     public void ADraftIsOnlySavedWhenAskedAndGrowsByBody()
     {
         var draft = PresetDraft.New(Person);
@@ -158,7 +158,7 @@ public sealed class PresetTests : IDisposable
         Assert.Throws<ProjectProblem>(() => draft.ChangeObjects(_library, o => o.Add("Sword", "Tail", Place)));
     }
 
-    [Fact]
+    [PersonFact]
     public void RenamingKeepsProjectsThatUseThePreset()
     {
         _library.Presets.Save("Set", Person, Pair);
@@ -174,7 +174,7 @@ public sealed class PresetTests : IDisposable
         Assert.Throws<ProjectProblem>(() => PresetDraft.New(Person).Save(_library, "Taken"));
     }
 
-    [Fact]
+    [PersonFact]
     public void ADraftOpensWithoutObjectsThatAreGone()
     {
         _library.Presets.Save("Set", Person, Pair);

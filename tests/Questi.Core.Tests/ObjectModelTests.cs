@@ -44,7 +44,7 @@ public sealed class ObjectModelTests : IDisposable
         Assert.Equal(3, ObjectModel.Build("T", [Box(Vector3.Zero, new Vector3(0.01f, 0.01f, 0.012f))], TipEnd.Auto).Props[0].Size.Z, 3);
     }
 
-    [Fact]
+    [PersonFact]
     public void SizeChangesShapeTipAndPicture()
     {
         var sword = ObjectModel.Build("Sword", Sword(), TipEnd.Auto);
@@ -62,7 +62,7 @@ public sealed class ObjectModelTests : IDisposable
         Assert.InRange(Seen(1) / (double)Seen(0.5), 3.5, 4.5);
     }
 
-    [Fact]
+    [PersonFact]
     public void TheBladeIsCheckedAgainstTheBody()
     {
         var sword = ObjectModel.Build("Sword", Sword(), TipEnd.Auto);

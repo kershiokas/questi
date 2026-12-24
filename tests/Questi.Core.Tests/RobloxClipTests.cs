@@ -44,7 +44,7 @@ public sealed class RobloxClipTests : IDisposable
             }
     }
 
-    [Fact]
+    [PersonFact]
     public void EachPartMovesBetweenItsOwnKeys()
     {
         var body = Body("R15 blocks");
@@ -61,7 +61,7 @@ public sealed class RobloxClipTests : IDisposable
         Assert.Equal(60, Degrees("RightHand", 1), 2);
     }
 
-    [Fact]
+    [PersonFact]
     public void OnlyMarkersWithStartAndEndBecomeStretches()
     {
         var clip = RobloxClip.Read(Write("a.rbxmx", Sequence("Hit",
@@ -71,7 +71,7 @@ public sealed class RobloxClipTests : IDisposable
         Assert.Contains("Step", clip.LeftOutOn(Body("R15 blocks")));
     }
 
-    [Fact]
+    [PersonFact]
     public void AnImportedMoveCanBeChangedAndExportedAgain()
     {
         var file = Write("Two moves.rbxmx", Sequence("Bow", Frame(0, Pose("UpperTorso", 0)), Frame(0.5, Pose("UpperTorso", 50) + Pose("Sword", 5)), Frame(1, Pose("UpperTorso", 0)))
@@ -101,7 +101,7 @@ public sealed class RobloxClipTests : IDisposable
         Assert.Contains("Bow 2", project.ReadMoves().Select(m => m.Description.Name));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheBodyIsFoundByItsPartsOrChosen()
     {
         var project = Project.Create(Path.Combine(_folder, "p"), new ProjectDescription("P", ""));

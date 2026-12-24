@@ -12,7 +12,7 @@ public sealed class RepeatTests
         new(0.7, Parts: Parts(("RightUpperLeg", new(5, 8)), ("RightLowerLeg", new(-30)))),
     ];
 
-    [Fact]
+    [PersonFact]
     public void TheOtherSideDoesTheSameMirroredAndLater()
     {
         var take = Walk().Play("T", Data.R15);
@@ -20,7 +20,7 @@ public sealed class RepeatTests
         Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind is "loop" or "snap");
     }
 
-    [Fact]
+    [PersonFact]
     public void AFootPathIsRepeatedToo()
     {
         double[][] path = [[0.5, -2.9, 0], [0.5, -2.9, -0.8], [0.5, -2.3, 0], [0.5, -2.9, 0.8], [0.5, -2.9, 0]];
@@ -76,7 +76,7 @@ public sealed class RepeatTests
         Assert.Equal(80, Closed(2, 1), 1);
     }
 
-    [Fact]
+    [PersonFact]
     public void WhatCannotWorkIsRefused()
     {
         Refused("different", new Repeat("RightUpperLeg", "Head"), "same joints");
@@ -92,14 +92,14 @@ public sealed class RepeatTests
         static string Problem(Animation animation) => Assert.Throws<ProjectProblem>(() => animation.Play("T", Data.R15)).Message;
     }
 
-    [Fact]
+    [PersonFact]
     public void AHoldOnAnotherPartIsNotRepeated()
     {
         var take = (Walk() with { Repeat = [new Repeat("RightUpperArm", "LeftUpperArm")], Reach = [new Reach("RightHand", 0.2, 0.6, On: "Head")] }).Play("T", Data.R15);
         Assert.Equal("RightHand", Assert.Single(take.Reaches).Point);
     }
 
-    [Fact]
+    [PersonFact]
     public void NamedPointsAreRepeatedOnTheOtherSide()
     {
         var body = Data.R15 with { Setup = new Setup(new Dictionary<string, string> { ["RightUpperArm"] = "arm", ["LeftUpperArm"] = "arm" }, [NamedPoint.New("palm", "RightHand", new Xf(new(0, -0.2f, -0.3f), Quaternion.Identity), true)]) };
@@ -119,7 +119,7 @@ public sealed class RepeatTests
         Assert.Equal(2.6, (read with { Planted = [new Planted("RightFoot", 0.7, 1.3)], Floor = -3 }).WithLength(2).Planted![0].To, 6);
     }
 
-    [Fact]
+    [PersonFact]
     public void SlidersKeepTheRepeatOrTheMotion()
     {
         var walk = Walk() with { Floor = -3, Planted = [new Planted("RightFoot", 0.7, 1.1)] };

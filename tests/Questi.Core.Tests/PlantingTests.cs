@@ -15,7 +15,7 @@ public sealed class PlantingTests
         new(1, Parts: Legs(0, -50, 25, new PartPose(-5, 0, -30, [-0.2, -0.25, -0.2]))),
     ];
 
-    [Fact]
+    [PersonFact]
     public void ALegComesDownBentBeforeItIsPlanted()
     {
         KeyPose Pose(double at, double up, double knee) => new(at, Parts: new Dictionary<string, PartPose>
@@ -35,7 +35,7 @@ public sealed class PlantingTests
         Assert.InRange(take.Missing("LeftFoot", 0.5), 0, 0.02);
     }
 
-    [Fact]
+    [PersonFact]
     public void APlantedFootStaysFlatWhileTheHipsMove()
     {
         var take = Play([new Planted("LeftFoot", 0, 1)]);
@@ -54,7 +54,7 @@ public sealed class PlantingTests
         Assert.DoesNotContain(new MotionCheck(take, Library.Load().Limits).Run(), f => f is { Part: "LeftFoot", Kind: "slide" or "reach" or "floor" });
     }
 
-    [Fact]
+    [PersonFact]
     public void LegsStayConnected()
     {
         var take = Play([new Planted("LeftFoot", 0.2, 0.7)]);
@@ -63,7 +63,7 @@ public sealed class PlantingTests
                 Assert.True(take.Pose(time)[part].Position.Length() < 1e-4f);
     }
 
-    [Fact]
+    [PersonFact]
     public void LettingGoAndComingBackIsSmooth()
     {
         foreach (var planted in new Planted[][]
@@ -85,7 +85,7 @@ public sealed class PlantingTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void OnTheToesTheHeelLiftsAndTheToesStay()
     {
         KeyPose[] rising = [new(0, Parts: Legs(20, -40, 20, new PartPose())), new(1, Parts: Legs(-20, -20, -20, new PartPose(Move: [0, 0.1, 0.5])))];
@@ -96,14 +96,14 @@ public sealed class PlantingTests
         Assert.DoesNotContain(new MotionCheck(take, Library.Load().Limits).Run(), f => f is { Part: "LeftFoot", Kind: "slide" });
     }
 
-    [Fact]
+    [PersonFact]
     public void AFootCanBePutSomewhere()
     {
         var foot = Play([new Planted("LeftFoot", 0.4, 1, [-0.6, 0.4])]).Place(0.8)["LeftFoot"].Position;
         Assert.Equal((-0.6, -0.4), (Math.Round(foot.X, 2), Math.Round(foot.Z, 2)));
     }
 
-    [Fact]
+    [PersonFact]
     public void ALegThatIsTooShortIsReported()
     {
         KeyPose[] away = [new(0, Parts: Legs(10, -20, 10, new PartPose())), new(1, Parts: Legs(10, -20, 10, new PartPose(Move: [0, 0.3, 1.8])))];
@@ -113,7 +113,7 @@ public sealed class PlantingTests
         Assert.True(take.Pose(1).Values.All(p => float.IsFinite(p.Rotation.W)));
     }
 
-    [Fact]
+    [PersonFact]
     public void PlantedFeetSurviveTheFileAndAnotherLength()
     {
         var animation = new Animation(1, Swaying, Floor, Planted: [new("LeftFoot", 0, 0.5), new("RightFoot", 0.2, 1, [0.5, -0.25], true)]);
@@ -123,7 +123,7 @@ public sealed class PlantingTests
         Assert.Equal((0.4, 2), (animation.WithLength(2).Planted![1].From, animation.WithLength(2).Planted![1].To));
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreExplained()
     {
         string Mistake(double? floor, params Planted[] planted) =>

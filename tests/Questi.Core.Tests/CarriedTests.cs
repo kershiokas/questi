@@ -34,7 +34,7 @@ public sealed class CarriedTests : IDisposable
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void TheWholeBodyFollowsThePartThatCarriesIt()
     {
         var take = Play(Pair, "\"carried\": [{ \"who\": \"Partner\", \"on\": \"UpperTorso\", \"from\": 0.4, \"to\": 1.4 }],", Turning);
@@ -53,7 +53,7 @@ public sealed class CarriedTests : IDisposable
         Smooth(take, "Partner LowerTorso");
     }
 
-    [Fact]
+    [PersonFact]
     public void ARiderSitsWhereThePlaceSaysAlsoOnAJumpingAnimal()
     {
         const string poses = "{ \"at\": 0, \"parts\": { \"barrel\": {}, \"Rider RightUpperArm\": {} } }, { \"at\": 0.6, \"parts\": { \"barrel\": { \"move\": [0, 0, 2], \"bend\": -20 } } }, { \"at\": 1.1, \"parts\": { \"barrel\": { \"move\": [0, 0, 6], \"bend\": 10 }, \"Rider RightUpperArm\": { \"bend\": 90 } } }, { \"at\": 2, \"parts\": { \"barrel\": { \"move\": [0, 0, 7] } } }";
@@ -71,7 +71,7 @@ public sealed class CarriedTests : IDisposable
         Assert.DoesNotContain(new MotionCheck(take, Library.Limits).Run(), f => f.Kind == "balance" && f.Text.Contains("Rider"));
     }
 
-    [Fact]
+    [PersonFact]
     public void AThrownBodyFliesFromWhereItIsLetGo()
     {
         var take = Play(Pair, "\"carried\": [{ \"who\": \"Partner\", \"on\": \"UpperTorso\", \"from\": 0.2, \"to\": 1, \"place\": [0, 1.5, 0.5], \"blend\": 0.2 }], \"flight\": [{ \"who\": \"Partner\", \"from\": 1, \"to\": 1.4 }],",
@@ -81,7 +81,7 @@ public sealed class CarriedTests : IDisposable
         Assert.Equal(take.Place(0)["Partner LowerTorso"].Position.Y - 0.3f, take.Place(1.8)["Partner LowerTorso"].Position.Y, 2);
     }
 
-    [Fact]
+    [PersonFact]
     public void ArmsMayReachForTheBodyTheyCarry()
     {
         var take = Play(Pair, "\"carried\": [{ \"who\": \"Partner\", \"on\": \"UpperTorso\", \"from\": 0, \"to\": 2, \"place\": [0, 0.2, -0.7] }], \"reach\": [{ \"point\": \"RightHand\", \"from\": 0.5, \"to\": 1.4, \"on\": \"Partner RightLowerLeg\", \"blend\": 0.5 }], \"planted\": [{ \"part\": \"LeftFoot\", \"from\": 0, \"to\": 2 }],",
@@ -90,7 +90,7 @@ public sealed class CarriedTests : IDisposable
         Assert.True(Vector3.Distance(take.Place(0.1)["LeftFoot"].Position, take.Place(1.9)["LeftFoot"].Position) < 0.02f);
     }
 
-    [Theory]
+    [PersonTheory]
     [InlineData("\"who\": \"Partner\", \"on\": \"Partner Head\"", "same character")]
     [InlineData("\"who\": \"Nobody\", \"on\": \"Head\"", "Nobody")]
     [InlineData("\"who\": \"Partner\", \"on\": \"Tail\"", "Tail")]
@@ -98,7 +98,7 @@ public sealed class CarriedTests : IDisposable
     public void MistakesAreExplained(string entry, string said) =>
         Assert.Contains(said, Assert.Throws<ProjectProblem>(() => Play(Pair, $"\"carried\": [{{ {entry}, \"from\": 0, \"to\": 1 }}],", Turning)).Message);
 
-    [Fact]
+    [PersonFact]
     public void ACarriedBodyCannotStandFlyOrCarryItsCarrier()
     {
         const string entry = "{ \"who\": \"Partner\", \"on\": \"Head\", \"from\": 0.2, \"to\": 1 }";
@@ -118,7 +118,7 @@ public sealed class CarriedTests : IDisposable
         Assert.Equal((0.8, 2.0, 0.3), (longer.From, longer.To, longer.Blend));
     }
 
-    [Theory]
+    [PersonTheory]
     [InlineData("RightHand", "Partner RightHand", false)]
     [InlineData("RightHand", "Partner LeftHand", true)]
     [InlineData("Partner LeftHand", "LeftHand", false)]
@@ -133,7 +133,7 @@ public sealed class CarriedTests : IDisposable
         Assert.True(Vector3.Distance(held.Position, wanted.Position) < 1e-3f && held.DegreesTo(wanted) < 0.1, $"{held} and {wanted}");
     }
 
-    [Fact]
+    [PersonFact]
     public void TwoCarryOneBoxEachOnTheNearestSide()
     {
         var box = new HeldObject("Box", [new Prop("Box", "", new Vector3(2.4f, 1.4f, 1.4f), Xf.Identity, null, null)]);
@@ -157,7 +157,7 @@ public sealed class CarriedTests : IDisposable
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void ABallFliesFromOneToTheOther()
     {
         var body = PlacedObjects.None.Add("Sword", "RightHand", Xf.Identity).On(Pair, Library.ObjectCalled);
@@ -167,7 +167,7 @@ public sealed class CarriedTests : IDisposable
         Smooth(take, track.Object.Key, 1.5f, 60);
     }
 
-    [Fact]
+    [PersonFact]
     public void TheExportOfBothKeepsTheRide()
     {
         var move = Project.Create(Path.Combine(_folder, "p"), new ProjectDescription("P", "")).AddMove(new MoveDescription("M", "", null, Person.Name));
@@ -175,7 +175,7 @@ public sealed class CarriedTests : IDisposable
         move.SaveVersion(Library, Animation.Parse($"{{ \"length\": 2, \"carried\": [{{ \"who\": \"Partner\", \"on\": \"UpperTorso\", \"from\": 0.4, \"to\": 1.4 }}], \"poses\": [{Turning}] }}", "x"), "Test", "ride");
         var (take, file) = (move.Play(Library), move.Export(Library));
         var member = take.Body.Members[1];
-        var read = RobloxClip.Read(file.Others[0].Path)[0].Play("read", Library.WithRobloxFrames(Person));
+        var read = RobloxClip.Read(file.Others[0].Path)[0].Play("read", RobloxFrames.On(Person));
         foreach (var time in take.Times(20))
             Assert.True(Vector3.Distance((member.Place * read.Place(time)["Head"]).Position, take.Place(time)["Partner Head"].Position) < 0.06f, $"at {time}");
     }

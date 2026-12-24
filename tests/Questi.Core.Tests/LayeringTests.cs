@@ -7,11 +7,13 @@ public sealed class LayeringTests : IDisposable
     private static readonly string[] UpperBody = ["UpperTorso", "Head", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand"];
 
     private readonly string _folder = Directory.CreateTempSubdirectory("questi_test_").FullName;
-    private readonly Library _library = Library.Load();
+    private readonly Library _library = OfferingBlocks(Library.Load());
+
+    private static Library OfferingBlocks(Library all) => all with { Bodies = all.Skeletons };
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    [Fact]
+    [PersonFact]
     public void APartBringsEverythingThatHangsOnIt()
     {
         var body = Data.R15;
@@ -24,7 +26,7 @@ public sealed class LayeringTests : IDisposable
         Assert.Equal(["k3", "m3", "f3"], Layering.Chosen(Invented.Spider(), ["k3"], []));
     }
 
-    [Fact]
+    [PersonFact]
     public void ClicksAddAndTakeAwayParts()
     {
         var (body, anatomy) = (Data.R15, new Anatomy(Data.R15));
@@ -37,7 +39,7 @@ public sealed class LayeringTests : IDisposable
         Assert.Same(one, one.With("Head", false, body, anatomy));
     }
 
-    [Fact]
+    [PersonFact]
     public void AMoveOnTopKeepsItsPartsAndTheOneBelowGoesOn()
     {
         var walk = Play(1, true, ("LeftUpperLeg", 30), ("RightUpperArm", 20));
@@ -56,7 +58,7 @@ public sealed class LayeringTests : IDisposable
         Assert.Same(wave, wave.Only(null).Over(walk));
     }
 
-    [Fact]
+    [PersonFact]
     public void HoldsThatNeedOtherPartsAreLeftOut()
     {
         var take = new Animation(1, [new KeyPose(0, Parts: new Dictionary<string, PartPose> { ["RightUpperArm"] = new(20) })], -3,
@@ -66,7 +68,7 @@ public sealed class LayeringTests : IDisposable
         Assert.Single(take.Only(["LowerTorso", .. UpperBody]).Reaches);
     }
 
-    [Fact]
+    [PersonFact]
     public void TheExportHoldsOnlyItsPartsAndItsLayer()
     {
         var (wave, _) = Moves();
@@ -80,11 +82,11 @@ public sealed class LayeringTests : IDisposable
         Assert.Contains("<token name=\"Priority\">3</token>", text);
         var clip = Assert.Single(RobloxClip.Read(path));
         Assert.Equal(UpperBody.Order(), clip.Parts.Order());
-        var body = _library.WithRobloxFrames(_library.Bodies[0]);
+        var body = RobloxFrames.On(_library.BodyCalled("R15 blocks"));
         Assert.InRange(clip.Play("T", body).Pose(0.5)["RightUpperArm"].DegreesTo(wave.Play(_library).Pose(0.5)["RightUpperArm"]), 0, 1);
     }
 
-    [Fact]
+    [PersonFact]
     public void WhatTheUserSetStays()
     {
         var (wave, _) = Moves();
@@ -98,7 +100,7 @@ public sealed class LayeringTests : IDisposable
         Assert.Equal(2, wave.ChangeLayering(_library, _ => new Layering(Layer: 2), true).Layer);
     }
 
-    [Fact]
+    [PersonFact]
     public void WhatCannotBeLayeredIsRefused()
     {
         var (wave, _) = Moves();
@@ -111,7 +113,7 @@ public sealed class LayeringTests : IDisposable
         Assert.True(wave.ReadLayering().IsUsual);
     }
 
-    [Fact]
+    [PersonFact]
     public void AMoveThatIsGoneIsNoProblem()
     {
         var (wave, walk) = Moves();
@@ -124,7 +126,7 @@ public sealed class LayeringTests : IDisposable
     private (Move Wave, Move Walk) Moves()
     {
         var project = Project.Create(Path.Combine(_folder, "p"), new ProjectDescription("P", ""));
-        var (wave, walk) = (project.AddMove(new MoveDescription("Wave", "", null, _library.Bodies[0].Name)), project.AddMove(new MoveDescription("Walk", "", null, _library.Bodies[0].Name)));
+        var (wave, walk) = (project.AddMove(new MoveDescription("Wave", "", null, _library.BodyCalled("R15 blocks").Name)), project.AddMove(new MoveDescription("Walk", "", null, _library.BodyCalled("R15 blocks").Name)));
         wave.SaveVersion(_library, Bends(1.5, false, ("RightUpperArm", 120), ("LeftUpperLeg", 80)), "AI", "x");
         walk.SaveVersion(_library, Bends(1, true, ("LeftUpperLeg", 30), ("RightUpperArm", 20)), "AI", "x");
         return (wave, walk);

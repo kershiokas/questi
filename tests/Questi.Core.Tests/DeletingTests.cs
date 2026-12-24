@@ -42,7 +42,7 @@ public sealed class DeletingTests : IDisposable
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectIsOnlyDeletedWhenNothingUsesIt()
     {
         var file = Path.Combine(_folder, "objects", "Sword.glb");

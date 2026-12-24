@@ -10,7 +10,7 @@ public sealed class TogetherTests
     private const string Stick = "Stick";
     private static readonly Limbs Both = Limbs.Of("RightHand", "LeftHand");
 
-    [Fact]
+    [PersonFact]
     public void BothHandsTouchTheirOwnSideWhileTheObjectMoves()
     {
         foreach (var model in new[] { Round, Box })
@@ -28,7 +28,7 @@ public sealed class TogetherTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectFliesBetweenBothHandsAndIsThrownByBoth()
     {
         var take = Front([new ObjectHold(Ball, 0, Flight: true, Place: [0, 0, 20], Turns: 1.5), new ObjectHold(Ball, 0.5, Both), new ObjectHold(Ball, 0.9, Flight: true), new ObjectHold(Ball, 1.2, Place: [0, 0, 20])],
@@ -41,7 +41,7 @@ public sealed class TogetherTests
         Assert.Empty(take.ObjectTracks[0].LimbsAt(1));
     }
 
-    [Fact]
+    [PersonFact]
     public void ACrateIsPickedUpFromItsPlaceWithoutTurningOver()
     {
         var take = Front([new ObjectHold(Crate, 0, Place: [0, 0, 1.35], Way: [0, 0, 1]), new ObjectHold(Crate, 0.5, Both, Approach: 0.4), new ObjectHold(Crate, 1.1, Place: [0, 0.5, 1.35])], [new Reach(Crate, 0.7, 1.1, [0, 0.5, 1.35])])
@@ -54,14 +54,14 @@ public sealed class TogetherTests
         Assert.Equal("", string.Join("\n", Run(take).Where(f => f.Kind is "object" or "reach" or "snap").Select(f => f.Text)));
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectWithoutATipStandsUprightAtTheStart()
     {
         var take = Front([new ObjectHold(Crate, 0, Place: [0, 0, 1.35]), new ObjectHold(Crate, 0.5, Both, Approach: 0.4)], []).Play("T", With(Data.R15, "RightHand", Box));
         foreach (var time in new[] { 0, 0.3 }) Assert.True(Object(take, Crate, time).DegreesTo(Xf.Identity) < 0.1, $"{Object(take, Crate, time)}");
     }
 
-    [Fact]
+    [PersonFact]
     public void OneHandBecomesTwoAndTwoBecomeTheOther()
     {
         var take = Front([new ObjectHold(Ball, 0.4, Both), new ObjectHold(Ball, 0.8, "LeftHand")], []).Play("T", With(Data.R15, "RightHand", Round));
@@ -70,7 +70,7 @@ public sealed class TogetherTests
         Same(take.Place(1.2)["LeftHand"] * new Anatomy(Data.R15).Mirrored("RightHand", Grip), Object(take, Ball, 1.2));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheHandThatHeldItCanBecomeTheSecondOne()
     {
         foreach (var model in new[] { Round, Long })
@@ -84,7 +84,7 @@ public sealed class TogetherTests
         foreach (var hand in new[] { "RightHand", "LeftHand" }) Assert.InRange(Vector3.Distance(Palm(ball, hand, 0.8).Position, Object(ball, Ball, 0.8).Position), 0.45f, 0.6f);
     }
 
-    [Fact]
+    [PersonFact]
     public void MarkedGripsAreUsedByTheHandNearestToThem()
     {
         var sides = Marked(Box, Mark("a", new Vector3(-0.5f, 0.2f, 0), -Vector3.UnitX), Mark("b", new Vector3(0.5f, 0.2f, 0), Vector3.UnitX));
@@ -96,7 +96,7 @@ public sealed class TogetherTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void OneMarkedGripIsForTheSecondHandAndTheFirstKeepsItsOwn()
     {
         var rifle = Marked(Long, Mark("front", new Vector3(0, -0.05f, -0.9f), -Vector3.UnitY));
@@ -108,7 +108,7 @@ Assert.Contains(take.Targets(0.6), t => t.Point == "inner side of LeftHand" && V
         Assert.Equal((Touch.Surface, Touch.Surface), (HoldingOf(Round).LeadBy, HoldingOf(Round).Others[0].By));
     }
 
-    [Fact]
+    [PersonFact]
     public void AMarkedPalmReplacesTheGuess()
     {
         var palm = new Xf(new Vector3(0, -0.15f, 0), Xf.Between(-Vector3.UnitZ, -Vector3.UnitY));
@@ -128,7 +128,7 @@ Assert.Contains(take.Targets(0.6), t => t.Point == "inner side of LeftHand" && V
         NothingJumps(take, Ball, 0.2f);
     }
 
-    [Fact]
+    [PersonFact]
     public void AHandThatTouchesStopsAtTheSurface()
     {
         foreach (var holds in new[] { Array.Empty<ObjectHold>(), [new ObjectHold(Crate, 0, Place: [0.1, 0.3, 1.8])] })
@@ -141,7 +141,7 @@ Assert.Contains(take.Targets(0.6), t => t.Point == "inner side of LeftHand" && V
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void TheCheckSeesAHandThatCannotGetToItsSide()
     {
         var wide = new HeldObject(Crate, [new Prop("Body", "", new Vector3(6, 1, 1), Xf.Identity, null, null)]);
@@ -150,7 +150,7 @@ Assert.Contains(take.Targets(0.6), t => t.Point == "inner side of LeftHand" && V
         Assert.Contains(Run(Front([new ObjectHold(Crate, 0, Both)], [new Reach(Crate, 0, 1.2, [0, 0.2, 0.6])]).Play("T", With(Data.R15, "RightHand", Box))), f => f.Text.Contains("inside UpperTorso"));
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreExplained()
     {
         string Problem(HeldObject model, params ObjectHold[] holds) => Assert.Throws<ProjectProblem>(() => Front(holds, []).Play("T", With(Data.R15, "RightHand", model))).Message;

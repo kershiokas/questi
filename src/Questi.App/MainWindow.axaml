@@ -163,6 +163,10 @@
         <Border x:Name="SetupBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12" Width="250" HorizontalAlignment="Left" IsVisible="False">
           <StackPanel Spacing="14">
             <StackPanel>
+              <TextBlock Classes="heading" Text="BODY" />
+              <Button x:Name="SetupFit" Content="SIZE AND FRONT" />
+            </StackPanel>
+            <StackPanel>
               <TextBlock Classes="heading" Text="LIMB" />
               <TextBlock x:Name="LimbTitle" TextWrapping="Wrap" />
               <StackPanel x:Name="LimbForm" Margin="0,8,0,0">
@@ -308,6 +312,7 @@
               <StackPanel x:Name="BodyChoice">
                 <TextBlock Classes="label" Text="Body" />
                 <WrapPanel x:Name="BodyButtons" ItemSpacing="4" LineSpacing="4" />
+                <Button x:Name="BodyImport" Classes="small" Background="{StaticResource Raised}" Content="IMPORT BODY" Margin="0,8,0,0" />
               </StackPanel>
               <StackPanel x:Name="LengthChoice">
                 <TextBlock Classes="label" Text="Length in seconds" />
@@ -323,6 +328,31 @@
             </StackPanel>
           </ScrollViewer>
         </DockPanel>
+      </Border>
+      <Border x:Name="BodyDialog" Classes="dialog" Width="600" IsVisible="False">
+        <StackPanel Spacing="14">
+          <TextBlock x:Name="BodyTitle" FontSize="20" TextWrapping="Wrap" />
+          <Image x:Name="BodyPreview" Stretch="None" HorizontalAlignment="Left" />
+          <StackPanel x:Name="BodyNameChoice">
+            <TextBlock Classes="label" Text="Name" />
+            <TextBox x:Name="BodyName" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="14">
+            <StackPanel>
+              <TextBlock Classes="label" Text="Height" />
+              <TextBox x:Name="BodyHeight" Width="110" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Classes="label" Text="Front" />
+              <Button x:Name="BodyTurn" Content="TURN" />
+            </StackPanel>
+          </StackPanel>
+          <TextBlock x:Name="BodyProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
+          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+            <Button x:Name="BodyCancel" Content="CANCEL" />
+            <Button x:Name="BodySave" Classes="main" Content="IMPORT" />
+          </StackPanel>
+        </StackPanel>
       </Border>
       <Border x:Name="TellDialog" Classes="dialog" IsVisible="False">
         <StackPanel Spacing="16">

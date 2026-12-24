@@ -62,8 +62,7 @@ public partial class MainWindow
             var body = _library.BodyFor(clips[0], _project!.LastBody(_library));
             (_importFile, _offered) = (path, clips);
             ShowNewDialog(Making.Import);
-            _newBody = body;
-            Mark(BodyButtons, BodyButtons.Children[_library.Bodies.ToList().IndexOf(body)]);
+            ShowBodies(body.Name);
         }
         catch (Exception problem) when (IsExpected(problem))
         {
@@ -108,11 +107,16 @@ public partial class MainWindow
 
     private void OfferBodies()
     {
-        var last = _project?.ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description;
+        _library = _library.WithFreshBodies();
+        ShowBodies(_project?.ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description.Body);
+    }
+
+    private void ShowBodies(string? wanted)
+    {
         Fill(BodyButtons, _library.Bodies, b => b.Name, b => _newBody = b);
-        var index = Math.Max(0, _library.Bodies.ToList().FindIndex(b => b.Name == last?.Body));
-        Mark(BodyButtons, BodyButtons.Children[index]);
-        _newBody = _library.Bodies[index];
+        var index = Math.Max(0, _library.Bodies.ToList().FindIndex(b => b.Name == wanted));
+        Mark(BodyButtons, BodyButtons.Children.ElementAtOrDefault(index));
+        _newBody = _library.Bodies.ElementAtOrDefault(index);
     }
 
     private void OfferImports()
@@ -148,6 +152,11 @@ public partial class MainWindow
         if (NameChoice.IsVisible && Project.FolderNameFor(name).Length == 0)
         {
             Tell(NewProblem, "The name needs a letter or number.");
+            return;
+        }
+        if (_making != Making.Project && _newBody is null)
+        {
+            Tell(NewProblem, "Import a body first.");
             return;
         }
         try

@@ -5,7 +5,7 @@ namespace Questi.Core.Tests;
 
 public sealed class FlightTests
 {
-    [Fact]
+    [PersonFact]
     public void TheMiddleOfWeightFollowsGravityWhateverTheLimbsDo()
     {
         foreach (var (body, carrier, limb) in new[] { (Data.R15, "LowerTorso", "LeftUpperLeg"), (Invented.Spider(), "belly", "k0"), (Ball(), "ball", "ball") })
@@ -32,7 +32,7 @@ public sealed class FlightTests
         Assert.True(Vector3.Distance(new Vector3(0, 1, 0), Middle(take, 0.5)) < 0.001f);
     }
 
-    [Fact]
+    [PersonFact]
     public void AnotherLengthKeepsTheHeight()
     {
         var animation = Jump(Data.R15, "LowerTorso", "LeftUpperLeg", [0, 0, 0]);
@@ -45,7 +45,7 @@ public sealed class FlightTests
         Assert.Equal(longer.Write(), Animation.Parse(longer.Write(), "test").Write());
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreExplained()
     {
         string Mistake(Flight[] flights, params Planted[] planted) => Assert.Throws<ProjectProblem>(() =>
@@ -58,7 +58,7 @@ public sealed class FlightTests
         new Animation(1, [Still("LowerTorso")], -3, Planted: [new("LeftFoot", 0, 0.4), new("LeftFoot", 0.8, 1)], Flight: [new Flight(0.4, 0.8)]).Play("T", Data.R15);
     }
 
-    [Fact]
+    [PersonFact]
     public void AJumpWithoutAPushOrASoftLandingIsReported()
     {
         IReadOnlyList<Finding> Check(params KeyPose[] poses) =>
@@ -67,7 +67,7 @@ public sealed class FlightTests
         Assert.Empty(Check(Low(0, 0), Low(0.15, -0.6), Low(0.3, 0, Ease.Accelerate), Low(0.6, 0), Low(0.75, -0.6, Ease.Decelerate), Low(1, 0)));
     }
 
-    [Fact]
+    [PersonFact]
     public void ABodyThatWouldTipOverIsReported()
     {
         IReadOnlyList<Finding> Check(Rig body, string part, double bend, double forward = 0, params string[] feet) => new MotionCheck(
@@ -82,7 +82,7 @@ public sealed class FlightTests
         Assert.Empty(Check(Ball(), "ball", 30));
     }
 
-    [Fact]
+    [PersonFact]
     public void GravityBelongsToTheProject()
     {
         var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

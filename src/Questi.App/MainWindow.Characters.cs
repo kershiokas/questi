@@ -164,8 +164,7 @@ public partial class MainWindow
 
     private void FitCamera()
     {
-        if (_take is not { Body.Members.Count: > 0 } take) return;
-        View.Camera = Camera.Fit(take.Body.Outline(take.Place(_playback.Time), false).ToList(), Camera.YawFor(take.Body), Camera.Default.Pitch).Zoom(1.15f);
+        if (_take is { } take) View.Camera = Camera.StartFor(take.Body, take.Place(_playback.Time));
     }
 
     private Xf? CharacterPlace => ChosenCharacter is { } chosen ? _take!.Body.Members.FirstOrDefault(m => m.Name == chosen.Name)?.Place : null;

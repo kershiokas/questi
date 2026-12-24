@@ -7,14 +7,14 @@ public class BodyTests
 {
     private static readonly Dictionary<string, Xf> Rest = [];
 
-    [Fact]
+    [PersonFact]
     public void R15HasAllItsParts()
     {
         Assert.Equal(15, Data.R15.Joints.Count);
         Assert.Equal(16, Data.R15.Solve(Rest).Count);
     }
 
-    [Fact]
+    [PersonFact]
     public void RestingBodyStandsUprightAndEven()
     {
         var world = Data.R15.Solve(Rest);
@@ -25,7 +25,7 @@ public class BodyTests
         Assert.Equal(-3, Data.R15.LowestPoint(world), 1);
     }
 
-    [Fact]
+    [PersonFact]
     public void RaisedArmGoesForward()
     {
         var pose = new Dictionary<string, Xf> { ["RightUpperArm"] = Xf.FromRotationVector(new Vector3(90, 0, 0)) };

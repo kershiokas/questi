@@ -18,7 +18,7 @@ public sealed class ObjectBoneTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    [Theory]
+    [PersonTheory]
     [InlineData("Sword", false)]
     [InlineData("Ball", false)]
     [InlineData("Sword", true)]
@@ -32,7 +32,7 @@ public sealed class ObjectBoneTests : IDisposable
         {
             var file = move.Export(_library, inPlace: inPlace);
             var clip = Assert.Single(RobloxClip.Read(file.Path));
-            var played = clip.Play("T", _library.WithRobloxFrames(_library.BodyCalled("R15 blocks")));
+            var played = clip.Play("T", RobloxFrames.On(_library.BodyCalled("R15 blocks")));
             var (item, travel) = (take.Body.Objects[0], inPlace ? Travel.Of(take)?.Travel : null);
             Assert.Equal(inPlace, travel is not null);
             foreach (var time in take.Times(60))
@@ -47,7 +47,7 @@ public sealed class ObjectBoneTests : IDisposable
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void ItRestsWhileItsOwnLimbHoldsIt()
     {
         var clip = RobloxClip.Read(Passing("Ball").Export(_library).Path)[0];
@@ -55,7 +55,7 @@ public sealed class ObjectBoneTests : IDisposable
         Assert.True(TrackAt(clip, "Ball", 0.8).Position.Length() > 0.3f);
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectThatStaysInOneLimbIsNotInTheFile()
     {
         var move = _project.AddMove(new MoveDescription("Stays", "", null, "R15 blocks"));
@@ -66,7 +66,7 @@ public sealed class ObjectBoneTests : IDisposable
         Assert.DoesNotContain("Ball", RobloxClip.Read(file.Path)[0].Parts);
     }
 
-    [Fact]
+    [PersonFact]
     public void MovesWithAndWithoutObjectsShareOneFile()
     {
         var plain = _project.AddMove(new MoveDescription("Plain", "", null, "R15 blocks"));
@@ -76,7 +76,7 @@ public sealed class ObjectBoneTests : IDisposable
         Assert.Equal(2, file.Joints.Count);
     }
 
-    [Fact]
+    [PersonFact]
     public void AMoveOnSomeLimbsBringsTheObjectOnlyWhenTheyHoldIt()
     {
         var move = Passing("Ball");

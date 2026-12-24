@@ -23,6 +23,12 @@ public sealed record NamedPoint(string Name, string Part, float[] Place, float[]
 
 public sealed record Setup(IReadOnlyDictionary<string, string> Limbs, IReadOnlyList<NamedPoint> Points)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Turn { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Scale { get; init; }
+
     public const string Ending = ".setup";
 
     public static Setup None { get; } = new(new Dictionary<string, string>(), []);
@@ -44,17 +50,29 @@ public sealed record Setup(IReadOnlyDictionary<string, string> Limbs, IReadOnlyL
 
     public Setup Remove(int index) => this with { Points = Points.Where((_, i) => i != index).ToList() };
 
-    public Setup Trimmed() => new(Limbs.ToDictionary(l => l.Key, l => l.Value.Trim()), Points.Select(p => p with { Name = p.Name.Trim() }).ToList());
+    public Setup Trimmed() => this with { Limbs = Limbs.ToDictionary(l => l.Key, l => l.Value.Trim()), Points = Points.Select(p => p with { Name = p.Name.Trim() }).ToList() };
+
+    public Setup Fitted(int turn, double scale)
+    {
+        var (by, larger) = (BodyFit.TurnOf(turn - Turn), (float)(scale / (Scale ?? 1)));
+        return this with
+        {
+            Turn = turn, Scale = scale == 1 ? null : scale,
+            Points = turn == Turn && larger == 1 ? Points : Points.Select(p => p.At(BodyFit.Fit(p.Offset, by, larger))).ToList(),
+        };
+    }
 
     public void Write(string file)
     {
         Read(file);
-        if (Limbs.Count == 0 && Points.Count == 0) File.Delete(PathFor(file));
+        if (Limbs.Count == 0 && Points.Count == 0 && Turn == 0 && Scale is null) File.Delete(PathFor(file));
         else ProjectFiles.Write(PathFor(file), this);
     }
 
-    internal Setup Only(IReadOnlyCollection<string> parts) => new(
-        Limbs.Where(l => parts.Contains(l.Key)).ToDictionary(), Points.Where(p => parts.Contains(p.Part)).ToList());
+    internal Setup Only(IReadOnlyCollection<string> parts) => this with
+    {
+        Limbs = Limbs.Where(l => parts.Contains(l.Key)).ToDictionary(), Points = Points.Where(p => parts.Contains(p.Part)).ToList(),
+    };
 }
 
 public sealed record BodyPoint(string Name, string Part, Xf Offset)

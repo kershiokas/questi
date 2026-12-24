@@ -14,7 +14,7 @@ public sealed class RobloxTests : IDisposable
 
     public static TheoryData<string> Bodies => ["r15.json", "r6.json"];
 
-    [Theory]
+    [PersonTheory]
     [MemberData(nameof(Bodies))]
     public void AnExportedMoveReadsBackTheSame(string file)
     {
@@ -36,7 +36,7 @@ public sealed class RobloxTests : IDisposable
         Assert.InRange(RobloxFile.Read(path)[0].Children.Count, 3, take.Times(Take.FrameRate).Count);
     }
 
-    [Fact]
+    [PersonFact]
     public void PosesAreNestedLikeTheJoints()
     {
         var path = Path.Combine(_folder, "move.rbxmx");
@@ -48,7 +48,7 @@ public sealed class RobloxTests : IDisposable
         Assert.Equal(16, frame.Descendants("Item").Count(i => (string?)i.Attribute("class") == "Pose"));
     }
 
-    [Fact]
+    [PersonFact]
     public void StretchesBecomeMarkersAtTheirTimes()
     {
         var path = Path.Combine(_folder, "move.rbxmx");
@@ -58,7 +58,7 @@ public sealed class RobloxTests : IDisposable
         Assert.Equal([(0.213, "hit", "start"), (0.4, "hit", "end")], marked);
     }
 
-    [Fact]
+    [PersonFact]
     public void AStillPartOfAMoveNeedsFewKeys()
     {
         var body = Body("r15.json");
@@ -68,7 +68,7 @@ public sealed class RobloxTests : IDisposable
         static Dictionary<string, PartPose> One(double bend) => new() { ["Head"] = new(bend) };
     }
 
-    [Fact]
+    [PersonFact]
     public void AnglesMeanTheSameOnR6()
     {
         var body = Body("r6.json");
@@ -93,17 +93,17 @@ public sealed class RobloxTests : IDisposable
             Assert.True(new Xf(default, joint.Frame).DegreesTo(new Xf(default, theirs.Joints.Single(j => j.Part == joint.Part).Frame)) < 0.1, joint.Name);
     }
 
-    [Fact]
+    [PersonFact]
     public void ABodyFromBlenderGetsTheJointTurnsOfItsRobloxTwin()
     {
         var library = Library.Load();
         var turned = Body("r6.json");
         var plain = turned with { Name = "Mine", Joints = turned.Joints.Select(j => j with { Frame = Quaternion.Identity }).ToList() };
-        Assert.All(library.WithRobloxFrames(plain).Joints, j => Assert.NotEqual(Quaternion.Identity, j.Frame));
-        Assert.All(library.WithRobloxFrames(Body("r15.json")).Joints, j => Assert.Equal(Quaternion.Identity, j.Frame));
+        Assert.All(RobloxFrames.On(plain).Joints, j => Assert.NotEqual(Quaternion.Identity, j.Frame));
+        Assert.All(RobloxFrames.On(Body("r15.json")).Joints, j => Assert.Equal(Quaternion.Identity, j.Frame));
     }
 
-    [Fact]
+    [PersonFact]
     public void AMoveIsExportedNextToItsProject()
     {
         var project = Project.Create(Path.Combine(_folder, "p"), new ProjectDescription("P", ""));
@@ -115,7 +115,7 @@ public sealed class RobloxTests : IDisposable
         move.KeepDraft(Library.Load(), draft with { Planted = [new Planted("Left Leg", 0, 1)] });
     }
 
-    [Fact]
+    [PersonFact]
     public void ManyMovesShareOneFilePerKindOfBody()
     {
         var library = Library.Load();
@@ -137,7 +137,7 @@ public sealed class RobloxTests : IDisposable
         Assert.Throws<ProjectProblem>(() => project.ExportToRoblox(library, []));
     }
 
-    [Fact]
+    [PersonFact]
     public void AMoveInASharedFileIsTheSameAsOnItsOwn()
     {
         var (first, second) = (Motion.Of(Wild(Body("r15.json")), "First"), Motion.Of(Take.Empty("Still", Body("r15.json"), 2), "Second"));
@@ -153,7 +153,7 @@ public sealed class RobloxTests : IDisposable
         Assert.Equal(Plain(XDocument.Load(alone).Root!.Elements("Item").Single()), Plain(XDocument.Load(shared).Root!.Elements("Item").Last()));
     }
 
-    [Fact]
+    [PersonFact]
     public void BothKindsOfJointsGiveTheSameBody()
     {
         foreach (var file in new[] { "r15.json", "r6.json" })
@@ -171,7 +171,7 @@ public sealed class RobloxTests : IDisposable
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void AJointOnABoneBelongsToThePartWithTheBone()
     {
         var body = Body("r15.json");
@@ -193,7 +193,7 @@ public sealed class RobloxTests : IDisposable
         Assert.True(Vector3.Distance(new Vector3(0, 0.8f, 0), head.C0.Position) < 0.001f, $"{head.C0.Position}");
     }
 
-    [Fact]
+    [PersonFact]
     public void AMotorWinsOverAConstraintAndSwitchedOffOnesAreLeftOut()
     {
         var body = Body("r15.json");

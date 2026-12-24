@@ -16,7 +16,7 @@ public sealed class ReachTests
 
     private static readonly Reach[] InFront = [new("RightHand", 0, 0.5, [0.1, 0.6, 1.3]), new("RightHand", 0.5, 1, [-0.1, 0.3, 1.2])];
 
-    [Fact]
+    [PersonFact]
     public void APointStaysWhereItIsWhileTheBodyMoves()
     {
         var take = Play(Data.R15, Leaning, new Reach("RightHand", 0, 1));
@@ -28,7 +28,7 @@ public sealed class ReachTests
         Assert.True(free.Pose(0.5)["RightHand"].DegreesTo(take.Pose(0.5)["RightHand"]) < 0.1);
     }
 
-    [Fact]
+    [PersonFact]
     public void APointReachesAPlaceOnBodiesOfAnyShape()
     {
         foreach (var (body, point, place) in new (Rig, string, double[])[]
@@ -47,7 +47,7 @@ public sealed class ReachTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void AStraightLimbBendsTheWayItsLimitsAllow()
     {
         var body = Library.Load().BodyCalled("R15 blocks");
@@ -61,7 +61,7 @@ public sealed class ReachTests
         Assert.True(Bend("RightFoot", "RightLowerLeg", [0.5, -2.2, 0.3]) < -20);
     }
 
-    [Fact]
+    [PersonFact]
     public void APointFollowsAnotherPointThatIsMovedToo()
     {
         var take = Play(Data.R15, Leaning, new Reach("LeftHand", 0, 1, On: "RightHand"), InFront[0], InFront[1]);
@@ -72,7 +72,7 @@ public sealed class ReachTests
         Assert.Equal(0.5, Vector3.Distance(Where(beside, "RightHand", 0.4), Where(beside, "LeftHand", 0.4)), 2);
     }
 
-    [Fact]
+    [PersonFact]
     public void NamedPointsOfBodyAndObjectsCanBeUsed()
     {
         var setup = Setup.None with { Points = [NamedPoint.New("palm", "RightHand", new Xf(new Vector3(-0.2f, 0, 0), Quaternion.Identity), true)] };
@@ -85,7 +85,7 @@ public sealed class ReachTests
         Assert.Equal(["end on RightHand", "end on LeftHand"], placed.Add("Bar", "LeftHand", Xf.Identity).PointsOn(body, _ => bar).Select(p => p.Name));
     }
 
-    [Fact]
+    [PersonFact]
     public void TargetsFollowEachOtherWithoutAJump()
     {
         foreach (var reaches in new Reach[][]
@@ -99,7 +99,7 @@ public sealed class ReachTests
         AssertNear(new Vector3(0.9f, 0.8f, -1.5f), Where(stays, "RightHand", 0.85), 0.85);
     }
 
-    [Fact]
+    [PersonFact]
     public void TheNumberOfJointsCanBeChosen()
     {
         var free = Play(Data.R15, Leaning);
@@ -112,7 +112,7 @@ public sealed class ReachTests
         Assert.True(more.Pose(0.5)["UpperTorso"].DegreesTo(Xf.Identity) > 3);
     }
 
-    [Fact]
+    [PersonFact]
     public void ATargetTooFarAwayIsReportedAndTheLimbStretches()
     {
         var take = Play(Data.R15, Leaning, new Reach("RightHand", 0.3, 0.7, [1, 1, 6]));
@@ -125,7 +125,7 @@ public sealed class ReachTests
         Assert.Empty(take.Targets(0.1));
     }
 
-    [Fact]
+    [PersonFact]
     public void AnyEndCanBePlanted()
     {
         foreach (var (body, part, trunk) in new[] { (Invented.Spider(), "f2", "belly"), (Invented.Animal(), "c4", "barrel"), (Data.R15, "LeftHand", "LowerTorso") })
@@ -143,7 +143,7 @@ public sealed class ReachTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void ReachesSurviveTheFileAnotherLengthAndASlowerStretch()
     {
         var animation = new Animation(1, Leaning, Reach: [new("RightHand", 0, 0.5, [0.5, -0.25, 1]), new("LeftHand", 0.2, 1, On: "RightHand", Joints: 2, Blend: 0.3)]);
@@ -154,7 +154,7 @@ public sealed class ReachTests
         Assert.Equal(1, animation.Tune(new Tuning(0, 0.5, Speed: 0.5), Data.R15).Reach![0].To, 3);
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreExplained()
     {
         string Mistake(params Reach[] reaches) => Assert.Throws<ProjectProblem>(() => Play(Data.R15, Leaning, reaches)).Message;

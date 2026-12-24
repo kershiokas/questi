@@ -134,7 +134,7 @@ public sealed class Project
     public Move Import(Library library, RobloxClip clip, Rig body, string file, string? name = null, string goal = "")
     {
         name = FreeMoveName(name ?? clip.Name);
-        var take = clip.Play(name, library.WithRobloxFrames(body));
+        var take = clip.Play(name, RobloxFrames.On(body));
         return Move.Create(this, Path.Combine(MovesFolder, FolderNameFor(name)),
             new MoveDescription(name, goal, Path.GetFileName(file), body.Name, clip.Length),
             folder => RobloxAnimation.Write(Move.ImportIn(folder), Motion.Of(take, name)));

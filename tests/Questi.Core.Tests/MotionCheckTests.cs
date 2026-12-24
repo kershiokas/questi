@@ -8,11 +8,11 @@ public class MotionCheckTests
     private static readonly JointLimits Limits = JointLimits.Load(Path.Combine(Data.Folder, "limits", "r15.json"));
     private static readonly HeldObject Sword = HeldObject.Load(Path.Combine(Data.Folder, "objects", "sword.json"));
 
-    [Fact]
+    [PersonFact]
     public void ACalmArmOnlyBringsUpTheStillRest() =>
         Assert.Equal("still", Assert.Single(Check(t => Pose(("RightUpperArm", 60 * t, 0, 0), ("RightLowerArm", 40 * t, 0, 0)))).Kind);
 
-    [Fact]
+    [PersonFact]
     public void FindsASnapAndItsTime()
     {
         var finding = Assert.Single(Check(t => Pose(("RightUpperArm", 0, 0, t < 0.5 ? 20 : 120))), f => f.Kind == "snap");
@@ -22,25 +22,25 @@ public class MotionCheckTests
         Assert.Equal(100, finding.Amount, 0);
     }
 
-    [Fact]
+    [PersonFact]
     public void FindsAnElbowBentBackwards()
     {
         var finding = Assert.Single(Check(_ => Pose(("LeftLowerArm", -50, 0, 0))));
         Assert.Equal(("bend", "LeftLowerArm", Level.Problem), (finding.Kind, finding.Part, finding.Level));
     }
 
-    [Fact]
+    [PersonFact]
     public void FindsATwistedArmThatLooksStraight() =>
         Assert.Contains(Check(_ => Pose(("RightUpperArm", 0, 170, 0))), f => f.Kind == "bend" && f.Text.Contains("twist"));
 
-    [Fact]
+    [PersonFact]
     public void LimitsAreMirroredForTheLeftSide()
     {
         Assert.Empty(Check(_ => Pose(("RightUpperArm", 0, 0, 90), ("LeftUpperArm", 0, 0, -90))));
         Assert.Contains(Check(_ => Pose(("LeftUpperArm", 0, 0, 100))), f => f.Kind == "bend");
     }
 
-    [Fact]
+    [PersonFact]
     public void FindsSlidingFeetOnlyOnAFloor()
     {
         IReadOnlyDictionary<string, Xf> Slide(double t) =>
@@ -51,17 +51,17 @@ public class MotionCheckTests
         Assert.Empty(Check(Slide));
     }
 
-    [Fact]
+    [PersonFact]
     public void FindsAFootInTheFloor() =>
         Assert.Contains(Check(_ => new Dictionary<string, Xf> { ["LowerTorso"] = new(new Vector3(0, -0.4f, 0), Quaternion.Identity) }, true),
             f => f.Kind == "floor" && f.Part == "LeftFoot");
 
-    [Fact]
+    [PersonFact]
     public void FindsAnArmThroughTheChest() =>
         Assert.Contains(Check(_ => Pose(("RightUpperArm", 0, 0, -45), ("RightLowerArm", 0, 0, 0))),
             f => f.Kind == "through" && f.Text.Contains("UpperTorso"));
 
-    [Fact]
+    [PersonFact]
     public void FindsABladeThroughTheBody()
     {
         var rodThroughTheHips = new Prop("Rod", "RightHand", new Vector3(4, 0.1f, 0.1f),
@@ -70,11 +70,11 @@ public class MotionCheckTests
         Assert.Contains(findings, f => f.Level == Level.Problem && f.Text.StartsWith("The blade in RightHand"));
     }
 
-    [Fact]
+    [PersonFact]
     public void ASwordHeldAtRestTouchesNothing() =>
         Assert.Empty(Check(_ => Pose(), body: Data.R15 with { Props = Sword.Props }));
 
-    [Fact]
+    [PersonFact]
     public void MomentsKeepBothEndsAndFavourTheBusyPart()
     {
         var take = MakeTake(t => Pose(("RightUpperArm", 100 * Math.Clamp((t - 0.7) / 0.2, 0, 1), 0, 0)), false, Data.R15);

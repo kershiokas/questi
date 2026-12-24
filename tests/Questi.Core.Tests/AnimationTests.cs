@@ -9,7 +9,7 @@ public sealed class AnimationTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    [Fact]
+    [PersonFact]
     public void BendGoesForwardAndSideGoesOutwardForEveryPart()
     {
         var body = Data.R15;
@@ -25,7 +25,7 @@ public sealed class AnimationTests : IDisposable
         Vector3 Place(string part, PartPose turn) => body.Solve(Play(new KeyPose(0, Parts: Only(part, turn))).Pose(0))[part].Position;
     }
 
-    [Fact]
+    [PersonFact]
     public void AnglesSurviveBothWays()
     {
         var angles = new BodyAngles(Data.R15);
@@ -36,7 +36,7 @@ public sealed class AnimationTests : IDisposable
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void PartsMoveThroughTheirPosesWithoutStoppingOrOvershooting()
     {
         var take = Play(Arm(0, 0), Arm(0.4, 40), Arm(0.7, 100), Arm(1, 100));
@@ -45,7 +45,7 @@ public sealed class AnimationTests : IDisposable
         for (var t = 0.0; t <= 1; t += 0.01) Assert.InRange(Bend(take, t), -0.01, 100.01);
     }
 
-    [Fact]
+    [PersonFact]
     public void EaseChangesTheWayIntoAPose()
     {
         double Halfway(Ease ease) => Bend(Play(Arm(0, 0), Arm(1, 100) with { Ease = ease }), 0.5);
@@ -55,14 +55,14 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal(75, Halfway(Ease.Decelerate), 1);
     }
 
-    [Fact]
+    [PersonFact]
     public void APartKeepsMovingThroughPosesThatDoNotNameIt()
     {
         var take = Play(Arm(0, 0), new KeyPose(0.5, Parts: Only("Head", new PartPose(10))), Arm(1, 100));
         Assert.Equal(50, Bend(take, 0.5), 1);
     }
 
-    [Fact]
+    [PersonFact]
     public void LikeAndMirrorReuseAPose()
     {
         var ready = new KeyPose(0, "ready", Parts: new Dictionary<string, PartPose> { ["RightUpperArm"] = new(60, 20, 5), ["UpperTorso"] = new(5, 0, 15) });
@@ -74,7 +74,7 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal(60, Bend(take, 1), 1);
     }
 
-    [Fact]
+    [PersonFact]
     public void DelaysLetAPartFollowAndStillArrive()
     {
         var late = new Animation(1, [Arm(0, 0), Arm(1, 100)], Delays: new Dictionary<string, double> { ["RightUpperArm"] = 0.1 }).Play("T", Data.R15);
@@ -82,7 +82,7 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal(100, Bend(late, 1), 2);
     }
 
-    [Fact]
+    [PersonFact]
     public void AnotherLengthMovesEveryTime()
     {
         var slow = new Animation(1, [Arm(0, 0), Arm(0.3, 60), Arm(1, 100)], Stretches: [new Stretch("hit", 0.2, 0.4)]).WithLength(1.5);
@@ -91,7 +91,7 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal(60, Bend(slow.Play("T", Data.R15), 0.45), 1);
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreAllExplained()
     {
         var bad = new Animation(1,
@@ -107,7 +107,7 @@ public sealed class AnimationTests : IDisposable
         Assert.Contains("bnd", Assert.Throws<ProjectProblem>(() => Animation.Read(path)).Message);
     }
 
-    [Fact]
+    [PersonFact]
     public void WrittenFilesReadBackTheSame()
     {
         var animation = new Animation(0.7, [Arm(0, 12.5) with { Name = "ready" }, new KeyPose(0.7, Like: "ready", Mirror: true, Ease: Ease.Accelerate, Parts: Only("LowerTorso", new PartPose(Move: [0, -0.2, 0.5])))],
@@ -120,7 +120,7 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal(-0.5f, read.Play("T", Data.R15).Pose(0.7)["LowerTorso"].Position.Z, 3);
     }
 
-    [Fact]
+    [PersonFact]
     public void AnyMotionBecomesKeyPosesThatLookTheSame()
     {
         var swing = new Animation(0.6,
@@ -137,7 +137,7 @@ public sealed class AnimationTests : IDisposable
                 Assert.True(copy.Pose(time).GetValueOrDefault(part, Xf.Identity).DegreesTo(was) < 3, $"{part} at {time:0.000}");
     }
 
-    [Fact]
+    [PersonFact]
     public void VersionsCountUpAndOldOnesStay()
     {
         var library = Library.Load();
@@ -157,7 +157,7 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal([1, 2, 3, 4], move.FindVersions());
     }
 
-    [Fact]
+    [PersonFact]
     public void ChangingAGoodPartIsAProblem()
     {
         var library = Library.Load();

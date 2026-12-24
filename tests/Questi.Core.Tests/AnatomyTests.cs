@@ -5,7 +5,7 @@ namespace Questi.Core.Tests;
 
 public class AnatomyTests
 {
-    [Fact]
+    [PersonFact]
     public void ReadsAPersonFromItsJoints()
     {
         var person = new Anatomy(Data.R15);
@@ -17,7 +17,7 @@ public class AnatomyTests
         foreach (var part in Data.R15.Joints.Select(j => j.Part)) Assert.Equal(part.StartsWith("Left"), person.IsLeft(part));
     }
 
-    [Fact]
+    [PersonFact]
     public void NamesDoNotMatter()
     {
         var number = 0;
@@ -32,7 +32,7 @@ public class AnatomyTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void MirrorWorksWithoutLeftAndRightInTheNames()
     {
         var names = Data.R15.Joints.ToDictionary(j => j.Part, j => $"x{j.Part.GetHashCode():x}");
@@ -76,7 +76,7 @@ public class AnatomyTests
         Assert.Equal(8, body.Chains.Count);
     }
 
-    [Fact]
+    [PersonFact]
     public void ReadsBodiesWithoutPairsAndOneSidedOnes()
     {
         var links = Enumerable.Range(0, 5).Select(i => ($"link{i}", i == 0 ? "root" : $"link{i - 1}", new Vector3(0, i, 0), new Vector3(0, i + 0.5f, 0), new Vector3(0.3f, 1, 0.3f))).ToList();
@@ -95,7 +95,7 @@ public class AnatomyTests
         Assert.Equal("LeftFoot", read.TwinOf("RightFoot"));
     }
 
-    [Fact]
+    [PersonFact]
     public void AWholeLimbIsKeptInTheCommentAndNamedFromEndToEnd()
     {
         var target = new Target("RightLowerArm", 0, 0.5) { Parts = new Anatomy(Data.R15).LimbOf("RightLowerArm") };
@@ -116,7 +116,7 @@ public class AnatomyTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void AGoodLimbIsWatchedFromEndToEnd()
     {
         Take Hand(double bend) => new Animation(1, [new KeyPose(0, Parts: new Dictionary<string, PartPose> { ["RightHand"] = new(bend) })]).Play("T", Data.R15);

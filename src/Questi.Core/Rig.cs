@@ -46,6 +46,10 @@ public sealed record Rig
     public IReadOnlyList<Prop> Props { get; init; } = [];
     public IReadOnlyDictionary<string, IReadOnlyList<Mesh>> Meshes { get; init; } = new Dictionary<string, IReadOnlyList<Mesh>>();
 
+    public IReadOnlyList<Skin> Skins { get; init; } = [];
+
+    public Rig? AsInFile { get; init; }
+
     public string Note { get; init; } = "";
 
     public Setup Setup { get; init; } = Setup.None;
@@ -117,6 +121,7 @@ public sealed record Rig
             Joints = members.SelectMany(m => m.Body.Joints.Select(j => j with { Name = m.Prefix + j.Name, Parent = m.Prefix + j.Parent, Part = m.Prefix + j.Part })).ToList(),
             Parts = members.SelectMany(m => m.Body.Parts.Select(p => (Name: m.Prefix + p.Key, p.Value))).ToDictionary(p => p.Name, p => p.Value),
             Meshes = members.SelectMany(m => m.Body.Meshes.Select(p => (Name: m.Prefix + p.Key, p.Value))).ToDictionary(p => p.Name, p => p.Value),
+            Skins = members.SelectMany(m => m.Prefix.Length == 0 ? m.Body.Skins : m.Body.Skins.Select(s => s.Named(b => m.Prefix + b))).ToList(),
             Props = members.SelectMany(m => m.Prefix.Length == 0 ? m.Body.Props : m.Body.Props.Select(p => p with { Owner = m.Prefix + p.Owner, PlaceName = $"object on {m.Prefix}{p.Owner}" })).ToList(),
         };
     }

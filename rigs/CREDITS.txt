@@ -1,0 +1,8 @@
+Male.glb and Female.glb
+
+Made from the Universal Base Characters by Quaternius
+https://quaternius.com/packs/universalbasecharacters.html
+Licence: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+Changed for Questi: plain grey suit instead of the textures, arms lowered, resized, saved as .glb
+
+Thank you, Quaternius. Support his work: https://www.patreon.com/quaternius

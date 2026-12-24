@@ -15,7 +15,7 @@ public class GlbTests
             { "name": "Body", "children": [3, 4], "translation": [0, 1, 0], "rotation": [0, 0, 0.7071068, 0.7071068] },
             { "name": "Body mesh", "mesh": 0 },
             { "name": "Arm", "children": [5], "translation": [2, 0, 0] },
-            { "name": "Arm mesh", "mesh": 0, "scale": [2, 2, 2] SKIN }
+            { "name": "Arm mesh", "mesh": 0, "scale": [2, 2, 2] }
           ],
           "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 } }] }],
           "accessors": [{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" }],
@@ -27,7 +27,7 @@ public class GlbTests
     [Fact]
     public void ReadsBonesPlacesAndSizes()
     {
-        var rig = Load(TwoParts.Replace("SKIN", ""));
+        var rig = Load(TwoParts);
         Assert.Equal("Center", rig.Root);
         Assert.Equal(["Body", "Arm"], rig.Joints.Select(j => j.Part));
         var world = rig.Solve(new Dictionary<string, Xf>());
@@ -39,16 +39,9 @@ public class GlbTests
     [Fact]
     public void PosesTurnAroundTheBoneInBodyDirections()
     {
-        var rig = Load(TwoParts.Replace("SKIN", ""));
+        var rig = Load(TwoParts);
         var pose = new Dictionary<string, Xf> { ["Arm"] = Xf.FromRotationVector(new Vector3(0, 180, 0)) };
         Near(new Vector3(1, 4, 0), rig.Solve(pose)["Arm"].Position);
-    }
-
-    [Fact]
-    public void SaysWhyABendingMeshIsRefused()
-    {
-        var problem = Assert.Throws<NotSupportedException>(() => Load(TwoParts.Replace("SKIN", ", \"skin\": 0")));
-        Assert.Contains("bone weights", problem.Message);
     }
 
     [BlenderBodyFact]

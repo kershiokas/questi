@@ -22,6 +22,9 @@ public static class Program
         questi new "Kick"           adds a move that starts from an empty pose
         questi layer                which limbs a move uses and which move wins: --parts UpperTorso --without Head --layer 4 --over walk
         questi import <file>        Roblox animations from a .rbxmx or .rbxm as moves. --name <text> --body <name> --goal <text>
+        questi import-body <file>   a character, animal or machine from a .glb, .rbxm or .rbxmx, with a picture of it
+                                    --name <text> --height <units> --turn 90 or 180 or 270 if it faces the wrong way
+        questi body [name]          the bodies, or one with its picture. --height and --turn change it while no move uses it
         questi comments             open comments of all moves, and what is good and must not change
         questi reply 3 "text"       says what was changed for comment 3 of a move
         questi refs                 the project's references, each with one picture of its frames
@@ -124,6 +127,8 @@ public static class Program
             "new" => With(c => c.AddMove, ["project", "goal", "length", "body"], []),
             "layer" => With(c => c.SetLayer, ["project", "move", "parts", "without", "layer", "over"], []),
             "import" => With(c => c.Import, ["project", "name", "body", "goal"], []),
+            "import-body" => With(c => c.ImportBody, ["name", "height", "turn", "beside", "out"], []),
+            "body" => With(c => c.Body, ["height", "turn", "beside", "out"], []),
             "comments" => With(c => c.ShowComments, ["project", "move"], ["json", "all"]),
             "reply" => With(c => c.Reply, ["project", "move", "file"], []),
             "refs" => With(c => c.ListReferences, ["project"], ["json"]),

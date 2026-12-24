@@ -131,7 +131,7 @@ public sealed class ReferenceTests : IDisposable
         Assert.Equal([0.2], Comparison.MatchingTimes(reference, [1, 2], 0.2, 0.2));
     }
 
-    [Fact]
+    [PersonFact]
     public void ACommentCanPointToAReference()
     {
         var project = MakeProject();

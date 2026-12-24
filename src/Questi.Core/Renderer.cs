@@ -15,6 +15,7 @@ public sealed class Renderer
     private const int NoPart = -1;
     private const int NoSkin = -1;
     private const float SamePlaneStep = 2e-5f;
+    private const float SkinStep = 0.02f;
 
     private static readonly ParallelOptions FewCores = new() { MaxDegreeOfParallelism = Math.Min(4, Environment.ProcessorCount) };
 
@@ -38,15 +39,16 @@ public sealed class Renderer
 
     private readonly record struct Triangle(Vector3 A, Vector3 B, Vector3 C, uint Color, int Part, int Skin = NoSkin);
 
-    private readonly record struct Skin(
+    private readonly record struct Surface(
         Picture? Texture, Vector3 Color, Vector2 UvA, Vector2 UvB, Vector2 UvC, float LightA, float LightB, float LightC);
 
     private readonly List<Triangle> _triangles = [];
-    private readonly List<Skin> _skins = [];
+    private readonly List<Surface> _skins = [];
     private readonly List<string> _names = [];
     private bool[] _highlighted = [];
     private uint[] _tints = [];
     private uint[] _casts = [];
+    private int[] _skinOf = [];
     private int _width;
     private int _height;
     private uint[] _colors = [];
@@ -77,6 +79,8 @@ public sealed class Renderer
             _names.Add(name);
             part++;
         }
+        var bodyParts = part;
+        foreach (var skin in rig.Skins) AddSkin(skin, world);
         foreach (var prop in rig.Props)
         {
             if (!world.TryGetValue(prop.Owner, out var place)) continue;
@@ -89,6 +93,8 @@ public sealed class Renderer
         _highlighted = _names.Select(n => highlight?.Contains(n) == true).ToArray();
         _tints = _names.Select(n => tints?.GetValueOrDefault(n) ?? 0).ToArray();
         _casts = _names.Select(n => CastOf(rig, n)).ToArray();
+        var bending = rig.Skins.SelectMany(s => s.Bones).ToHashSet();
+        _skinOf = _names.Select((n, i) => i >= bodyParts || !bending.Contains(n) ? 0 : 1 + rig.Members.TakeWhile(m => m.Name != rig.WhoOf(n)).Count()).ToArray();
         foreach (var trail in trails ?? []) AddTrail(trail);
         Parallel.For(0, (_height + BandHeight - 1) / BandHeight, FewCores, FillBand);
         Shrink(picture);
@@ -231,22 +237,37 @@ public sealed class Renderer
         var count = mesh.Points.Length;
         var points = new Vector3[count];
         var normals = new Vector3[count];
-        var onScreen = new Vector3[count];
         for (var i = 0; i < count; i++)
         {
             points[i] = place.Apply(mesh.Points[i] * scale);
             normals[i] = place.Turn(mesh.Normals[i]);
-            if (!Project(points[i], out onScreen[i])) return;
-            onScreen[i].Z *= 1 + part * SamePlaneStep;
         }
+        AddSurface(mesh, points, normals, part, _ => part);
+    }
+
+    private void AddSkin(Skin skin, IReadOnlyDictionary<string, Xf> world)
+    {
+        var points = new Vector3[skin.Shape.Points.Length];
+        var normals = new Vector3[points.Length];
+        if (!skin.Bend(world, points, normals)) return;
+        var parts = skin.Bones.Select(b => _names.IndexOf(b)).ToArray();
+        AddSurface(skin.Shape, points, normals, 0, i => parts[skin.Owners[i]]);
+    }
+
+    private void AddSurface(Mesh mesh, Vector3[] points, Vector3[] normals, int layer, Func<int, int> partOf)
+    {
+        var onScreen = new Vector3[points.Length];
+        for (var i = 0; i < points.Length; i++)
+            if (Project(points[i], out onScreen[i])) onScreen[i].Z *= 1 + layer * SamePlaneStep;
         for (var i = 0; i + 2 < mesh.Corners.Length; i += 3)
         {
             var (a, b, c) = (mesh.Corners[i], mesh.Corners[i + 1], mesh.Corners[i + 2]);
+            if (onScreen[a].Z == 0 || onScreen[b].Z == 0 || onScreen[c].Z == 0) continue;
             var facesAway = Vector3.Dot(Vector3.Cross(points[b] - points[a], points[c] - points[a]), points[a] - _eye) >= 0;
             if (facesAway && !mesh.TwoSided) continue;
             var side = facesAway ? -1 : 1;
-            _triangles.Add(new Triangle(onScreen[a], onScreen[b], onScreen[c], 0, part, _skins.Count));
-            _skins.Add(new Skin(
+            _triangles.Add(new Triangle(onScreen[a], onScreen[b], onScreen[c], 0, partOf(i / 3), _skins.Count));
+            _skins.Add(new Surface(
                 mesh.Texture,
                 mesh.Color,
                 mesh.TexturePoints[a] * onScreen[a].Z,
@@ -330,7 +351,7 @@ public sealed class Renderer
         }
     }
 
-    private static uint Paint(in Skin skin, float u, float v, float near)
+    private static uint Paint(in Surface skin, float u, float v, float near)
     {
         var w = 1 - u - v;
         var light = u * skin.LightA + v * skin.LightB + w * skin.LightC;
@@ -388,11 +409,19 @@ public sealed class Renderer
         if (_casts[part] is var cast && cast != 0 && _tints[part] == 0) color = (color >> 1 & 0x7F7F7F) + (cast >> 1 & 0x7F7F7F) - (cast >> 3 & 0x1F1F1F) | 0xFF000000;
         if (_highlighted[part])
             return IsHighlightedInside(x, y) ? (color >> 1 & 0x7F7F7F) + 0x7F7F7F | 0xFF000000 : HighlightEdge;
-        var edge = x + 1 < _width && _parts[pixel + 1] != part
-            || y + 1 < _height && _parts[pixel + _width] != part
-            || x > 0 && _parts[pixel - 1] != part
-            || y > 0 && _parts[pixel - _width] != part;
+        var edge = x + 1 < _width && IsEdge(pixel, pixel + 1)
+            || y + 1 < _height && IsEdge(pixel, pixel + _width)
+            || x > 0 && IsEdge(pixel, pixel - 1)
+            || y > 0 && IsEdge(pixel, pixel - _width);
         return edge ? (color >> 2 & 0x3F3F3F) * 2 | 0xFF000000 : color;
+    }
+
+    private bool IsEdge(int pixel, int next)
+    {
+        var (part, other) = (_parts[pixel], _parts[next]);
+        if (part == other) return false;
+        if (other == NoPart || _skinOf[part] == 0 || _skinOf[part] != _skinOf[other]) return true;
+        return MathF.Abs(_nearness[pixel] - _nearness[next]) > SkinStep * MathF.Max(_nearness[pixel], _nearness[next]);
     }
 
     private bool IsHighlightedInside(int x, int y)

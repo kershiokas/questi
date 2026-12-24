@@ -51,7 +51,6 @@ public partial class MainWindow : Window
         _playback.Seek(0);
         _playback.Restart(Shown!);
         Bar.SetTake(take);
-        View.Camera = Camera.Default;
         FitCamera();
         Mark(ViewButtons, null);
         ShowPose();

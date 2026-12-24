@@ -23,7 +23,7 @@ dotnet run --project src/Questi.App
 - **Roblox:** animations out (`.rbxmx`) and in (`.rbxmx`, `.rbxm`).
 
 ## Your own bodies
-Put `.glb`, `.rbxm` or `.rbxmx` files into a folder called `rigs` next to this file and restart Questi. Roblox R15 and R6 characters and other rigs work, as long as they are made of separate parts. A mesh that bends with its bones cannot be read yet. Without own files, two simple block bodies are offered.
+In the window: NEW MOVE, IMPORT BODY. By command: `questi import-body horse.glb --height 7`. Both take `.glb`, `.rbxm` and `.rbxmx` files, with separate parts or, in a `.glb`, a mesh that bends with its bones. The copies are kept in a folder called `rigs` next to this file. Questi comes with two plain ones, Male and Female.
 
 ## Connect an AI
 With Claude Code installed, SEND starts Claude in the background and the window shows its steps. Your own chat works as well: an AI program that supports MCP can use Questi directly. Publish a copy, then add it, here for Claude Code:
@@ -34,3 +34,8 @@ claude mcp add --scope user questi -- <this folder>/build/questi/questi.exe mcp
 ```
 
 Reading videos needs `ffmpeg.exe` and `ffprobe.exe` in `external/ffmpeg` or on the PATH.
+
+## Credits
+The bodies Male and Female are made from the [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) by [Quaternius](https://quaternius.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Textures were replaced by a plain grey suit, the arms lowered and the size changed. You can [support Quaternius on Patreon](https://www.patreon.com/quaternius).
+
+Questi is not affiliated with or endorsed by Roblox Corporation.

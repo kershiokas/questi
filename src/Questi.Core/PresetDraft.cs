@@ -24,7 +24,7 @@ public sealed class PresetDraft : IObjectHolder
 
     public static PresetDraft Open(Library library, ObjectPreset preset, Rig? body = null)
     {
-        body ??= BodiesFor(library, preset).FirstOrDefault(b => preset.FitFor(b) is not null) ?? library.Bodies[0];
+        body ??= BodiesFor(library, preset).FirstOrDefault(b => preset.FitFor(b) is not null) ?? library.NeedBodies();
         var all = preset.FitFor(body)?.Objects ?? [];
         var known = all.Where(o => library.Objects.Any(m => m.Name == o.Object)).ToList();
         return new PresetDraft(preset.Name, body, PlacedObjects.None.With(known), all.Except(known).Select(o => o.Object).Distinct().ToList());

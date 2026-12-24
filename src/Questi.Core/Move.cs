@@ -93,7 +93,7 @@ public sealed class Move : IObjectHolder
         var wanted = version ?? LatestVersion;
         var body = ChooseBody(library);
         if (ReadVersion(wanted) is { } animation) return animation.Play($"{Description.Name}, version {wanted}", body);
-        if (File.Exists(ImportIn(Folder))) return RobloxClip.Read(ImportIn(Folder))[0].Play(Description.Name, library.WithRobloxFrames(library.BodyCalled(Description.Body))) with { Body = body };
+        if (File.Exists(ImportIn(Folder))) return RobloxClip.Read(ImportIn(Folder))[0].Play(Description.Name, RobloxFrames.On(library.BodyCalled(Description.Body))) with { Body = body };
         if (Description.From is null) return Take.Empty(Description.Name, body, Description.Length);
         throw new ProjectProblem($"{Description.Name} was imported from {Description.From}, but its {Path.GetFileName(ImportIn(Folder))} is missing.");
     }
@@ -146,7 +146,7 @@ public sealed class Move : IObjectHolder
         take = travel?.InPlace ?? take;
         var name = Description.Name + (take.Shown is { Name.Length: > 0 } member ? $" {member.Name}" : "");
         if (travel is not null) name = RobloxTravel.NameInPlace(name);
-        return Motion.Of(take with { Body = library.WithRobloxFrames(take.Body) }, name, loops, whole) with { Travel = travel?.Travel, Layer = layering.Layer };
+        return Motion.Of(take with { Body = RobloxFrames.On(take.Body) }, name, loops, whole) with { Travel = travel?.Travel, Layer = layering.Layer };
     }
 
     public Animation ReadAsAnimation(Library library, int? version = null)

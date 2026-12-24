@@ -9,7 +9,7 @@ public sealed class PartChoiceTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    [Fact]
+    [PersonFact]
     public void ClicksAddAndTakeAwayParts()
     {
         var choice = PartChoice.Only("LeftFoot").Toggled("RightFoot", _anatomy).Toggled("Head", _anatomy);
@@ -22,7 +22,7 @@ public sealed class PartChoiceTests : IDisposable
         Assert.Equal(Target.Everything, choice.Toggled("LeftFoot", _anatomy).On(Target.Everything, _anatomy));
     }
 
-    [Fact]
+    [PersonFact]
     public void WholeLimbsWorkForSeveral()
     {
         var choice = PartChoice.Only("LeftHand").Toggled("RightLowerLeg", _anatomy) with { WholeLimbs = true };
@@ -34,7 +34,7 @@ public sealed class PartChoiceTests : IDisposable
         Assert.Equal("left arm and right arm", (PartChoice.Only("LeftHand").Toggled("RightHand", named) with { WholeLimbs = true }).Name(named));
     }
 
-    [Fact]
+    [PersonFact]
     public void ACommentKeepsSeveralParts()
     {
         var target = PartChoice.Only("LeftFoot").Toggled("RightFoot", _anatomy).On(new Target(null, 0.2, 0.4), _anatomy);
@@ -46,7 +46,7 @@ public sealed class PartChoiceTests : IDisposable
         Assert.Equal("LeftFoot and RightFoot, 0.200 to 0.400 s", read.InWords);
     }
 
-    [Fact]
+    [PersonFact]
     public void VersionsRememberWhatTheyCost()
     {
         var library = Library.Load();

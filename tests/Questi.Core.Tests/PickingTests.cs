@@ -4,7 +4,7 @@ namespace Questi.Core.Tests;
 
 public class PickingTests
 {
-    [Fact]
+    [PersonFact]
     public void ClickingFindsTheBodyPartAndTheObject()
     {
         var sword = HeldObject.Load(Path.Combine(Data.Folder, "objects", "sword.json"));

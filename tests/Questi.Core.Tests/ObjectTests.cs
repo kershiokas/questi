@@ -12,7 +12,7 @@ public sealed class ObjectTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    [Fact]
+    [PersonFact]
     public void ObjectsFollowAnyLimbAndSurviveSaving()
     {
         var move = Add(MakeProject(), "M");
@@ -32,7 +32,7 @@ public sealed class ObjectTests : IDisposable
         Assert.Equal("Sword on Head", read.ReadObjects().InWords);
     }
 
-    [Fact]
+    [PersonFact]
     public void WrongLimbsAndObjectsAreRefusedAndNotSaved()
     {
         var move = Add(MakeProject(), "M");
@@ -41,7 +41,7 @@ public sealed class ObjectTests : IDisposable
         Assert.Empty(move.ReadObjects().Objects);
     }
 
-    [Fact]
+    [PersonFact]
     public void TheLastPlaceOnALimbIsRemembered()
     {
         var project = MakeProject();
@@ -53,7 +53,7 @@ public sealed class ObjectTests : IDisposable
         Assert.Null(project.LastPlaced("Sword", "Head"));
     }
 
-    [Fact]
+    [PersonFact]
     public void SeveralBladesHaveTheirOwnNamesInTheNumbers()
     {
         var move = Add(MakeProject(), "M");

@@ -11,7 +11,7 @@ public sealed class SetupTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    [Fact]
+    [PersonFact]
     public void LimbsAndPointsAreNamedOnBothSidesAndSurviveSaving()
     {
         var library = With(Data.R15);
@@ -27,7 +27,7 @@ public sealed class SetupTests : IDisposable
         Assert.Empty(Directory.GetFiles(_folder));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheOtherSideIsAMirrorImageAlsoOnASpider()
     {
         foreach (var (body, part) in new[] { (Data.R15, "RightHand"), (Invented.Spider(), "f2") })
@@ -69,7 +69,7 @@ public sealed class SetupTests : IDisposable
         Assert.Equal("grip", Assert.Single(library.Objects[0].Setup.Points).Name);
     }
 
-    [Fact]
+    [PersonFact]
     public void WrongNamesAreRefusedAndADamagedFileIsNotOverwritten()
     {
         var library = With(Data.R15);
@@ -90,7 +90,7 @@ public sealed class SetupTests : IDisposable
         Assert.Equal("strength 150% of right arm", new Tuning(0, 1, Strength: 1.5, Parts: target.Parts, Limb: "right arm").InWords(1));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheSurfaceTellsWhichWayIsOut()
     {
         var renderer = new Renderer();

@@ -18,7 +18,7 @@ public sealed class UnevenMotionTests
         Assert.DoesNotContain(Find(Stopping(null), limits), f => f.Kind == "jerk");
     }
 
-    [Fact]
+    [PersonFact]
     public void AWrittenHitIsNoJerk()
     {
         var hit = new Animation(1, [Arm(0, 0), Arm(0.4, 100) with { Ease = Ease.Accelerate }, Arm(1, 0)], Delays: new Dictionary<string, double> { ["RightUpperArm"] = 0.03 });
@@ -38,7 +38,7 @@ public sealed class UnevenMotionTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void ALimbThatNeverMovesIsNamed()
     {
         var finding = Assert.Single(Find(Play(Body(0, 0, 0), Body(0.5, 60, 0), Body(1, 0, 0))), f => f.Kind == "still");
@@ -48,7 +48,7 @@ public sealed class UnevenMotionTests
         Assert.DoesNotContain(Find(Play(Body(0, 0, 0), Body(1, 4, 0))), f => f.Kind == "still");
     }
 
-    [Fact]
+    [PersonFact]
     public void ALimbThatStopsWhileTheRestMovesIsFound()
     {
         var frozen = Play(Body(0, 0, 0), Body(0.2, 40, 30), Body(0.5, 90, 30), Body(0.8, 0, 30), Body(1, 40, 0));
@@ -58,7 +58,7 @@ public sealed class UnevenMotionTests
         Assert.DoesNotContain(Find(alive), f => f.Kind == "still" && f.Part == "LeftUpperArm");
     }
 
-    [Fact]
+    [PersonFact]
     public void APlantedLegMayStandStill()
     {
         var take = new Animation(1, [Body(0, 0, 0), Body(0.5, 60, 30), Body(1, 0, 0)], -3, Planted: [new Planted("LeftFoot", 0, 1), new Planted("RightFoot", 0, 1)]).Play("T", Data.R15);

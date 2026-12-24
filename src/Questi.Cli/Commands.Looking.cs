@@ -92,7 +92,7 @@ public sealed partial class Commands
         if (args.Has("json"))
             return new Answer { Data = new { bodies = library.Bodies.Select(b => b.Name), objects = library.Objects.Select(o => o.Name), library.Problems } };
         var say = new Answer();
-        say.Line("Bodies: " + string.Join(", ", library.Bodies.Select(b => b.Name)));
+        say.Line($"Bodies: {(library.Bodies.Count == 0 ? "none yet, import one" : string.Join(", ", library.Bodies.Select(b => b.Name)))}");
         say.Line("Objects: " + string.Join(", ", library.Objects.Select(o => o.Name)));
         foreach (var problem in library.Problems) say.Line($"Problem: {problem}");
         return say;

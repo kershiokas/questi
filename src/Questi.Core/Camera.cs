@@ -10,6 +10,18 @@ public sealed record Camera(float Yaw, float Pitch, float Distance, Vector3 Targ
 
     public static Camera Default { get; } = new(150, 12, 13, new Vector3(0, -0.4f, 0));
 
+    private const float UsualRoom = 1.3f;
+
+    public static Camera StartFor(Rig body, IReadOnlyDictionary<string, Xf> world)
+    {
+        var points = body.Outline(body.Members.Count > 0 ? world : body.RestOnItsOwn(), false).ToList();
+        if (points.Count == 0) return Default;
+        var close = Fit(points, YawFor(body), Default.Pitch);
+        if (body.Members.Count > 0) return close.Zoom(1.15f);
+        var isUsual = MathF.Abs(close.Target.Y - Default.Target.Y) < close.Distance / 10 && Default.Distance / close.Distance is > 1.02f and < 1.8f;
+        return isUsual ? Default : close.Zoom(UsualRoom);
+    }
+
     public static float YawFor(Rig body) => body.Members.Count > 0 ? SideYaw : Default.Yaw;
 
     public static Camera Fit(IReadOnlyList<Vector3> points, float yaw, float pitch)

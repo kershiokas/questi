@@ -33,6 +33,7 @@ public partial class MainWindow
         PrepareReferences();
         PrepareVersions();
         PrepareObjects();
+        PrepareBodies();
         PreparePresets();
         PrepareCharacters();
         PrepareDeleting();
@@ -159,6 +160,7 @@ public partial class MainWindow
         try
         {
             var move = Move.Open(_project!, folder);
+            LearnBodies([move]);
             var latest = move.LatestVersion;
             var take = move.Play(_library, latest);
             var notes = move.ReadNotes();
@@ -189,6 +191,12 @@ public partial class MainWindow
         return null;
     }
 
+    private void LearnBodies(IEnumerable<Move> moves)
+    {
+        var known = _library.Bodies.Concat(_library.Skeletons).Select(b => b.Name).ToHashSet();
+        if (moves.SelectMany(m => m.ReadCharacters().Others.Select(c => c.Body).Append(m.Description.Body)).Any(b => !known.Contains(b))) _library = _library.WithFreshBodies();
+    }
+
     private bool MayLeaveMove()
     {
         if (!MayLeaveTuning() || !MayLeaveSetup()) return false;
@@ -203,6 +211,13 @@ public partial class MainWindow
         ShowParts();
         CountOtherDrafts();
         _movesSeen = MovesNow();
+        try
+        {
+            LearnBodies(_project!.ReadMoves());
+        }
+        catch (Exception problem) when (IsExpected(problem))
+        {
+        }
         Start.ShowMoves(_library, _project!);
         ShowSending();
     }
@@ -460,7 +475,7 @@ public partial class MainWindow
         if (!Comments.HasWords) FocusManager?.Focus(null);
     }
 
-    private void HideDialogs() => Cover.IsVisible = NewDialog.IsVisible = TellDialog.IsVisible = PictureDialog.IsVisible = ExportDialog.IsVisible = CloseDialog.IsVisible = AskDialog.IsVisible = false;
+    private void HideDialogs() => Cover.IsVisible = NewDialog.IsVisible = BodyDialog.IsVisible = TellDialog.IsVisible = PictureDialog.IsVisible = ExportDialog.IsVisible = CloseDialog.IsVisible = AskDialog.IsVisible = false;
 
     private async Task<string?> AskForFolder(string title)
     {

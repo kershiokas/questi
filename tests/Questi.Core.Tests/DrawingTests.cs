@@ -10,7 +10,7 @@ public class DrawingTests
     private static readonly Camera Right = new(90, 0, 13, Vector3.Zero);
     private static readonly Vector3 Hand = Resting.Place(0)["RightHand"].Position;
 
-    [Fact]
+    [PersonFact]
     public void ClickedPointsAreFoundInSpace()
     {
         var picture = new Picture(400, 400);
@@ -22,7 +22,7 @@ public class DrawingTests
         Assert.True((hit.Point - (Hand - Vector3.UnitZ * 0.5f)).Length() < 0.1f, hit.Point.ToString());
     }
 
-    [Fact]
+    [PersonFact]
     public void AnArrowBecomesWordsInTheBodysOwnDirections()
     {
         var drawing = Read(Sketch(Front, Arrow(Front, Hand, Hand + new Vector3(0, 1, 0))));
@@ -37,7 +37,7 @@ public class DrawingTests
         Assert.Contains("to its own right 0.8", outward.Words[0]);
     }
 
-    [Fact]
+    [PersonFact]
     public void TwoAnglesTogetherGiveDepth()
     {
         var wanted = Hand + new Vector3(0.3f, 0.9f, -0.8f);
@@ -47,7 +47,7 @@ public class DrawingTests
         Assert.StartsWith("Both arrows together", drawing.Words[^1]);
     }
 
-    [Fact]
+    [PersonFact]
     public void ArrowsStartingOnNeighbouringPartsAreStillOneArrow()
     {
         var arm = Hand + new Vector3(0, 0.6f, 0);
@@ -58,7 +58,7 @@ public class DrawingTests
         Assert.Contains("RightHand and RightLowerArm", drawing.Words[^1]);
     }
 
-    [Fact]
+    [PersonFact]
     public void ArrowsThatContradictEachOtherAreNotCombined()
     {
         var drawing = Read(
@@ -68,7 +68,7 @@ public class DrawingTests
         Assert.Contains("do not meet", drawing.Words[^1]);
     }
 
-    [Fact]
+    [PersonFact]
     public void ACircleNamesWhatIsInside()
     {
         var head = DrawingReader.Project(Front, Resting.Place(0)["Head"].Position)!.Value;
@@ -78,7 +78,7 @@ public class DrawingTests
         Assert.Contains("empty space", Read(Sketch(Front, nothing)).Words[0]);
     }
 
-    [Fact]
+    [PersonFact]
     public void AClosedFreeLineCountsAsACircle()
     {
         var head = DrawingReader.Project(Front, Resting.Place(0)["Head"].Position)!.Value;
@@ -87,7 +87,7 @@ public class DrawingTests
         Assert.Equal("Circle around Head.", Read(Sketch(Front, loop)).Words[0]);
     }
 
-    [Fact]
+    [PersonFact]
     public void ExtraAnglesDifferFromTheDrawnOneAndShowThePart()
     {
         var (picture, angles) = DrawingSheet.Draw(Resting, Read(Sketch(Front, Arrow(Front, Hand, Hand + Vector3.UnitY))));
@@ -95,7 +95,7 @@ public class DrawingTests
         Assert.Equal(1204, picture.Width);
     }
 
-    [Fact]
+    [PersonFact]
     public void ExtraAnglesAvoidTheSideThatHidesThePart()
     {
         var left = Resting.Place(0)["LeftHand"].Position;
@@ -106,7 +106,7 @@ public class DrawingTests
         Assert.Contains("top", DrawingSheet.Draw(Resting, Read(Sketch(Front, Arrow(Front, head, head + Vector3.UnitY)))).Angles);
     }
 
-    [Fact]
+    [PersonFact]
     public void AFarOffDrawingStillFitsThePicture()
     {
         var stroke = new Stroke(StrokeKind.Line, [new Dot(-1.9, 0.9), new Dot(1.9, -0.95)]);
@@ -114,7 +114,7 @@ public class DrawingTests
         DrawingSheet.Draw(Resting, Read(Sketch(Front with { Distance = 40 }, new Stroke(StrokeKind.Line, [new Dot(0, 0), new Dot(0.02, 0.02)]))));
     }
 
-    [Fact]
+    [PersonFact]
     public void ADrawingSurvivesSavingAndNeedsNoText()
     {
         var folder = Path.Combine(Path.GetTempPath(), "questi_test_" + Guid.NewGuid().ToString("N"));

@@ -1,10 +1,11 @@
 namespace Questi.Core;
 
-public sealed record Library(
+public sealed partial record Library(
     string Folder, IReadOnlyList<Rig> Bodies, IReadOnlyList<Rig> Skeletons, IReadOnlyList<HeldObject> Objects,
     JointLimits Limits, IReadOnlyList<string> Problems)
 {
     private const string SkeletonsFolder = "skeletons";
+    private const string LimitsFolder = "limits";
 
     public string ProjectsFolder => Path.Combine(Folder, "projects");
 
@@ -87,11 +88,10 @@ public sealed record Library(
     {
         var folder = FindFolder();
         var problems = new List<string>();
-        var bodies = ReadAll(Path.Combine(folder, "rigs"), [".json", ".glb", ".rbxm", ".rbxmx"], path => WithSetup(LoadBody(path), problems), problems);
+        var bodies = ReadBodies(folder, problems);
         var skeletons = ReadAll(Path.Combine(folder, SkeletonsFolder), [".json"], path => WithSetup(Rig.Load(path) with { Source = path }, problems), problems);
-        var limits = ReadAll(Path.Combine(folder, "limits"), [".json"], JointLimits.Load, problems).FirstOrDefault() ?? JointLimits.None;
+        var limits = ReadAll(Path.Combine(folder, LimitsFolder), [".json"], JointLimits.Load, problems).FirstOrDefault() ?? JointLimits.None;
         (bodies, skeletons) = (WithLimits(bodies), WithLimits(skeletons));
-        if (bodies.Count == 0) bodies = skeletons;
         var library = new Library(folder, bodies, skeletons, ReadObjects(folder, problems), limits, problems);
         library.Presets.Read(problems);
         return library;
@@ -130,8 +130,13 @@ public sealed record Library(
             throw new ProjectProblem($"Two points are called \"{twice.Key}\".");
     }
 
-    private static Rig WithSetup(Rig body, List<string> problems) => body.Source is not { } file ? body
-        : body with { Setup = ReadSetup(file, problems).Only(body.Joints.Select(j => j.Part).Append(body.Root).ToHashSet()) };
+    private static Rig WithSetup(Rig body, List<string> problems)
+    {
+        if (body.Source is not { } file) return body;
+        var setup = ReadSetup(file, problems).Only(body.Joints.Select(j => j.Part).Append(body.Root).ToHashSet());
+        var asInFile = body.AsInFile ?? body;
+        return BodyFit.Fitted(asInFile, setup.Turn, setup.Scale ?? 1) with { Setup = setup, Limits = body.Limits, AsInFile = asInFile };
+    }
 
     private static Setup ReadSetup(string file, List<string> problems)
     {
@@ -196,23 +201,16 @@ public sealed record Library(
     public Rig BodyFor(RobloxClip clip, Rig? wanted = null)
     {
         int Fitting(Rig body) => clip.Parts.Count(body.Joints.Select(j => j.Part).Contains);
+        NeedBodies();
         var most = Bodies.Max(Fitting);
         if (most * 2 < clip.Parts.Count()) throw new ProjectProblem($"No body in Questi fits {clip.Name}. It moves: {string.Join(", ", clip.Parts)}.");
         return wanted is not null && Fitting(wanted) == most ? wanted : Bodies.First(b => Fitting(b) == most);
     }
 
-    public Rig WithRobloxFrames(Rig body)
-    {
-        static bool IsTurned(Joint joint) => joint.Frame != System.Numerics.Quaternion.Identity;
-        if (body.Joints.Any(IsTurned)) return body;
-        var twin = Skeletons.FirstOrDefault(b => b.Joints.Any(IsTurned) && b.Joints.Select(j => j.Part).ToHashSet().SetEquals(body.Joints.Select(j => j.Part)));
-        return twin is null ? body : body with { Joints = body.Joints.Select(j => j with { Frame = twin.Joints.First(t => t.Part == j.Part).Frame }).ToList() };
-    }
-
     private static Rig LoadBody(string path)
     {
         var note = Path.ChangeExtension(path, ".note.txt");
-        var body = Rig.Load(path) with { Source = path };
+        var body = LoadRig(path) with { Source = path };
         return File.Exists(note) ? body with { Note = File.ReadAllText(note).Trim() } : body;
     }
 
@@ -238,7 +236,7 @@ public sealed record Library(
     private static string FindFolder()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder != null && !Directory.Exists(Path.Combine(folder.FullName, SkeletonsFolder))) folder = folder.Parent;
-        return folder?.FullName ?? throw new DirectoryNotFoundException("The skeletons folder was not found next to or above the program.");
+        while (folder != null && !Directory.Exists(Path.Combine(folder.FullName, LimitsFolder))) folder = folder.Parent;
+        return folder?.FullName ?? throw new DirectoryNotFoundException("The limits folder was not found next to or above the program.");
     }
 }

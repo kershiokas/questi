@@ -7,7 +7,7 @@ public sealed class LoopTests
 {
     private const double Step = 0.001;
 
-    [Fact]
+    [PersonFact]
     public void ALoopRunsThroughItsSeamAtFullSpeed()
     {
         KeyPose[] poses = [Arm(0, 0), Arm(0.25, 40), Arm(0.75, -40), Arm(1, 0)];
@@ -18,7 +18,7 @@ public sealed class LoopTests
         Assert.Empty(Seam(loop));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheFirstPoseComesAgainByItself()
     {
         var short_ = Play(true, Arm(0, 0), Arm(0.25, 40), Arm(0.75, -40));
@@ -38,7 +38,7 @@ public sealed class LoopTests
         Assert.Empty(Seam(take));
     }
 
-    [Fact]
+    [PersonFact]
     public void DelaysGoAroundTheSeam()
     {
         KeyPose[] poses = [Arm(0, 0), Arm(0.25, 40), Arm(0.75, -40)];
@@ -58,7 +58,7 @@ public sealed class LoopTests
         Assert.Equal(round.Length, Speed(round, 1 - Step), 0.1);
     }
 
-    [Fact]
+    [PersonFact]
     public void TheCheckFindsAJump()
     {
         var jump = Assert.Single(Seam(Play(true, Arm(0, 0), Arm(0.5, 40), Arm(1, 25))));
@@ -66,7 +66,7 @@ public sealed class LoopTests
         Assert.Empty(Seam(Play(false, Arm(0, 0), Arm(0.5, 40), Arm(1, 25))));
     }
 
-    [Fact]
+    [PersonFact]
     public void ALandingOnTheSeamIsNoMistake()
     {
         double Knee(double time) => time < 0.5 ? 300 * time * (1 - 2 * time) : 0;
@@ -81,7 +81,7 @@ public sealed class LoopTests
         Assert.Single(Seam(take with { Planted = [new Planted("RightFoot", 0, 1)] }));
     }
 
-    [Fact]
+    [PersonFact]
     public void HoldsGoOverTheSeam()
     {
         foreach (var (from, to) in new[] { (0, 0.5), (0, 1), (0.5, 1), (0.8, 1.3) })
@@ -96,7 +96,7 @@ public sealed class LoopTests
         Assert.Throws<ProjectProblem>(() => (twice with { Loop = false, Reach = [twice.Reach![0]] }).Play("T", Data.R15));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheCheckFindsAChangeOfSpeed()
     {
         var take = Play(true, Arm(0, 0), Arm(0.5, 60) with { Ease = Ease.Linear }, Arm(1, 0) with { Ease = Ease.Accelerate });
@@ -105,7 +105,7 @@ public sealed class LoopTests
         Assert.Contains("speed", finding.Text);
     }
 
-    [Fact]
+    [PersonFact]
     public void ALoopThatTravelsKeepsItsSpeedAndIsReportedOnce()
     {
         var take = Play(true, Shift(0, 0), Shift(0.4, 1.8), Shift(1, 4));
@@ -126,7 +126,7 @@ public sealed class LoopTests
         Assert.True(take.Pose(0)["k0"].DegreesTo(take.Pose(0.4)["k0"]) > 5);
     }
 
-    [Fact]
+    [PersonFact]
     public void TheMarkSurvivesWritingSlidersAndAnotherLength()
     {
         var loop = new Animation(1, [Arm(0, 0), Arm(0.25, 40), Arm(0.75, -40)], Loop: true);
@@ -141,7 +141,7 @@ public sealed class LoopTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void AnExportedLoopHasTheSamePoseAtBothEnds()
     {
         var motion = Motion.Of(Play(true, Arm(0, 0), Arm(0.25, 40), Arm(0.75, -40)), "T");

@@ -44,7 +44,7 @@ public sealed class CharacterTests : IDisposable
         }
     }
 
-    [Theory]
+    [PersonTheory]
     [InlineData("")]
     [InlineData("\"planted\": [{ \"part\": \"@LeftFoot\", \"from\": 0, \"to\": 1 }, { \"part\": \"@RightFoot\", \"from\": 0, \"to\": 0.5, \"toes\": true }],")]
     [InlineData("\"flight\": [{ \"from\": 0.4, \"to\": 0.8#}],")]
@@ -62,7 +62,7 @@ public sealed class CharacterTests : IDisposable
         SameMotion(alone, first, body.Members[0], 1e-4f);
     }
 
-    [Fact]
+    [PersonFact]
     public void BothMayMoveAtOnceEachInItsOwnFlight()
     {
         var body = Two(Person, Person);
@@ -81,7 +81,7 @@ public sealed class CharacterTests : IDisposable
         Assert.Equal([Partner], both.WithLength(2).Flight!.Select(f => f.Who).OfType<string>());
     }
 
-    [Fact]
+    [PersonFact]
     public void ChecksFindTheSameMistakesOnBoth()
     {
         const string extra = "\"planted\": [{ \"part\": \"@LeftFoot\", \"from\": 0, \"to\": 1 }],";
@@ -92,7 +92,7 @@ public sealed class CharacterTests : IDisposable
         Assert.Equal(alone, together);
     }
 
-    [Fact]
+    [PersonFact]
     public void BodiesGoingThroughEachOtherAreFound()
     {
         var close = Rig.Together(Person, [new Member(Partner, Person, Opposite with { Position = new Vector3(0, 0, -0.6f) })]);
@@ -100,7 +100,7 @@ public sealed class CharacterTests : IDisposable
         Assert.Contains(new MotionCheck(walk, Library.Limits).Run(), f => f.Kind == "through" && f.Text.Contains("Partner "));
     }
 
-    [Fact]
+    [PersonFact]
     public void AHandReachesTheOtherCharacter()
     {
         var body = Rig.Together(Person, [new Member(Partner, Person, Opposite with { Position = new Vector3(0, 0, -1.5f), Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI) })]);
@@ -108,7 +108,7 @@ public sealed class CharacterTests : IDisposable
         Assert.True(take.Missing("RightHand", 0.7) < 0.05);
     }
 
-    [Fact]
+    [PersonFact]
     public void TwoMayLookAtEachOtherButNotChaseEachOther()
     {
         var body = Rig.Together(Person, [new Member(Partner, Person, new Xf(new Vector3(0.8f, 0, -3), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI)))]);
@@ -124,7 +124,7 @@ public sealed class CharacterTests : IDisposable
         Assert.Contains("wait for each other", Assert.Throws<ProjectProblem>(() => Play("\"reach\": [{ \"point\": \"RightHand\", \"from\": 0, \"to\": 1, \"on\": \"Partner RightHand\" }, { \"point\": \"Partner RightHand\", \"from\": 0, \"to\": 1, \"on\": \"RightHand\" }]")).Message);
     }
 
-    [Fact]
+    [PersonFact]
     public void OtherBodiesCanStandTogetherOnOneFloor()
     {
         var spider = Invented.Spider();
@@ -140,7 +140,7 @@ public sealed class CharacterTests : IDisposable
         Assert.Equal(body.Size, Math.Max(Person.Size, spider.Size));
     }
 
-    [Fact]
+    [PersonFact]
     public void AMoveKeepsItsCharactersAndRefusesWhatBreaksVersions()
     {
         var move = MakeMove();
@@ -162,7 +162,7 @@ public sealed class CharacterTests : IDisposable
         Assert.Single(read.ReadCharacters().Others);
     }
 
-    [Fact]
+    [PersonFact]
     public void EveryCharacterIsExportedAsItsOwnBody()
     {
         var move = MakeMove();
@@ -174,7 +174,7 @@ public sealed class CharacterTests : IDisposable
         var second = Assert.Single(file.Others);
         Assert.EndsWith("m_partner.rbxmx", second.Path);
         Assert.Contains("CFrame.new(0.4, 0, -4)", Assert.Single(file.Places));
-        var frames = Library.WithRobloxFrames(Person);
+        var frames = RobloxFrames.On(Person);
         var alone = Written("", "\"flight\": [{ \"from\": 0.4, \"to\": 0.8 }],").Play("alone", Person);
         var clip = Assert.Single(RobloxClip.Read(second.Path));
         Assert.Equal("M Partner", clip.Name);
@@ -185,7 +185,7 @@ public sealed class CharacterTests : IDisposable
         Assert.All(inPlace.Others.Append(inPlace), f => Assert.True(File.Exists(f.Travel)));
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectGoesFromOneToTheOther()
     {
         var move = MakeMove();
@@ -199,7 +199,7 @@ public sealed class CharacterTests : IDisposable
         Assert.DoesNotContain(RobloxClip.Read(files.Others[0].Path)[0].Parts, p => p == "Sword");
     }
 
-    [Fact]
+    [PersonFact]
     public void LayersMayUseOnlyOneCharacter()
     {
         var body = Two(Person, Person);

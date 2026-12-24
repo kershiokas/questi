@@ -8,7 +8,7 @@ public sealed class ThrowingTests
     private const string Ball = "Ball";
     private const string Axe = "Axe";
 
-    [Fact]
+    [PersonFact]
     public void AThrownObjectFollowsGravityIntoTheOtherHand()
     {
         foreach (var (rig, from, to) in new[] { (Data.R15, "RightHand", "LeftHand"), (Invented.Spider(), "f0", "f1") })
@@ -23,7 +23,7 @@ public sealed class ThrowingTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void NothingJumpsBetweenFrames()
     {
         var take = Moving(Data.R15, [new ObjectHold(Axe, 0.3, Flight: true, Turns: 1), new ObjectHold(Axe, 0.7, "LeftHand")]).Play("T", With(Data.R15, "RightHand", Long));
@@ -35,7 +35,7 @@ public sealed class ThrowingTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void ASpinningObjectTurnsAroundItsMiddle()
     {
         var take = Moving(Data.R15, [new ObjectHold(Axe, 0.3, Flight: true, Turns: 2), new ObjectHold(Axe, 0.7, Place: [1, -2, 8], Way: [0, 0, 1])]).Play("T", With(Data.R15, "RightHand", Long));
@@ -48,7 +48,7 @@ public sealed class ThrowingTests
         Assert.InRange(turned, 540, 900);
     }
 
-    [Fact]
+    [PersonFact]
     public void AnAxisAndPartOfATurnAreKept()
     {
         var take = Moving(Data.R15, [new ObjectHold(Axe, 0.3, Flight: true, Turns: 0.25, Axis: [0, 1, 0]), new ObjectHold(Axe, 0.7, Place: [1, -2, 8])]).Play("T", With(Data.R15, "RightHand", Long));
@@ -56,7 +56,7 @@ public sealed class ThrowingTests
         Assert.True(Vector3.Distance(new Vector3(1, -2, -8), Object(take, Axe, 0.7).Position) < 0.002f);
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectThatNobodyCatchesFliesOnAndStopsOnTheFloor()
     {
         var free = Swinging([new ObjectHold(Ball, 0.3, Flight: true)]);
@@ -72,7 +72,7 @@ public sealed class ThrowingTests
         Assert.True(endless is { HitsTheFloor: false, To: 1.5 });
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectFliesInFromAPlaceAndIsHitAway()
     {
         var take = Moving(Data.R15, [new ObjectHold(Ball, 0, Flight: true, Place: [0, 1, 15]), new ObjectHold(Ball, 0.4, Flight: true, Place: [0, 0, 2], Height: 1), new ObjectHold(Ball, 0.8, Place: [3, -2, 20])]).Play("T", With(Data.R15, "RightHand", Round));
@@ -81,7 +81,7 @@ public sealed class ThrowingTests
         Assert.InRange(Object(take, Ball, 0.6).Position.Y, -0.001f, 0.001f);
     }
 
-    [Fact]
+    [PersonFact]
     public void ALimbWithoutAGripCatchesAtItsEnd()
     {
         foreach (var part in new[] { "Head", "LeftFoot" })
@@ -95,7 +95,7 @@ public sealed class ThrowingTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void TheHeadFollowsTheFlyingObjectAndTheCatchingHandMayNot()
     {
         ObjectHold[] thrown = [new ObjectHold(Ball, 0.3, Flight: true), new ObjectHold(Ball, 0.7, "LeftHand")];
@@ -109,7 +109,7 @@ public sealed class ThrowingTests
         Same(ahead.Place(0.7)["LeftHand"] * new Anatomy(Data.R15).Mirrored("RightHand", Grip), Object(ahead, Ball, 0.7));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheCheckSeesAHandThatDoesNotThrowAndAnObjectThatFliesThroughThings()
     {
         IEnumerable<Finding> Run(Animation animation) => new MotionCheck(animation.Play("T", With(Data.R15, "RightHand", Round)), JointLimits.None).Run();
@@ -120,7 +120,7 @@ public sealed class ThrowingTests
         Assert.DoesNotContain(Run(Moving(Data.R15, [new ObjectHold(Ball, 0, Flight: true, Place: [4, 0, 5]), new ObjectHold(Ball, 0.4, Place: [4, -2.3, -5])]) with { Floor = -3 }), f => f.Text.Contains("flies"));
     }
 
-    [Fact]
+    [PersonFact]
     public void ARoundObjectLiesOnItsSurfaceAndNotOnTheCornerOfItsBox()
     {
         var round = ObjectModel.Build("Globe", [Globe()], TipEnd.Auto);
@@ -133,7 +133,7 @@ public sealed class ThrowingTests
         Assert.InRange(Object(take, "Globe", 1.5).Position.Y, -2.03f, -1.97f);
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreExplained()
     {
         string Wrong(params ObjectHold[] holds) => Problem(Moving(Data.R15, holds));
@@ -152,7 +152,7 @@ public sealed class ThrowingTests
         Assert.Contains("no single limb", Problem(Moving(Data.R15, [new ObjectHold(Ball, 0.3, Flight: true)]) with { Reach = [new Reach(Ball, 0.2, 0.6, [0, 0, 1])] }));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheFileKeepsTheFlightAndItsHeight()
     {
         var animation = Moving(Data.R15, [new ObjectHold(Ball, 0.3, Flight: true, Turns: 2, Axis: [0, 1, 0]), new ObjectHold(Ball, 0.7, "LeftHand")]);

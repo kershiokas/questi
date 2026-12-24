@@ -14,7 +14,7 @@ public sealed class TurnTests
 
     private static readonly Reach[] InFront = [new("RightHand", 0, 0.5, [0.3, 1, 1.4]), new("RightHand", 0.5, 1, [0.6, 0.3, 1.3])];
 
-    [Fact]
+    [PersonFact]
     public void APartLooksAtAPointThatMoves()
     {
         var take = Play(R15(), Swaying, InFront, new Turn("Head", 0, 1, On: "RightHand"));
@@ -25,7 +25,7 @@ public sealed class TurnTests
         Assert.True(target.Missing < 0.5 && Vector3.Distance(target.To, Where(take, "RightHand", 0.4).Position) < 0.01f);
     }
 
-    [Fact]
+    [PersonFact]
     public void AJointStopsAtItsLimitAndTheRestIsReported()
     {
         var take = Play(R15(), Still(R15()), [], new Turn("Head", 0.2, 0.8, Place: [-5, 1.5, -2]));
@@ -39,7 +39,7 @@ public sealed class TurnTests
         Assert.True(shared.Pose(0.5)["UpperTorso"].DegreesTo(Xf.Identity) > 20);
     }
 
-    [Fact]
+    [PersonFact]
     public void AnImpossibleDirectionDoesNotFlip()
     {
         foreach (var way in new double[][] { [0, 0, -1], [0, -1, -0.5], [1, 0, -1], [-1, 0.2, 0] })
@@ -50,7 +50,7 @@ public sealed class TurnTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void ATargetThatPassesBehindDoesNotMakeTheHeadJump()
     {
         var body = R15();
@@ -60,7 +60,7 @@ public sealed class TurnTests
         AssertSmooth(Play(body, turning, [], new Turn("Head", 0, 1, On: "ball")), 12);
     }
 
-    [Fact]
+    [PersonFact]
     public void AHandHoldsItsSpotAndItsDirection()
     {
         var take = Play(R15(), Swaying, [new("RightHand", 0, 1, [0.9, 0.8, 1.6])], new Turn("RightHand", 0, 1));
@@ -76,7 +76,7 @@ public sealed class TurnTests
         Assert.True(Where(free, "RightHand", 0.9).DegreesTo(Where(free, "RightHand", 0)) > 10);
     }
 
-    [Fact]
+    [PersonFact]
     public void APointTurnsWithAnotherOneLikeAHandOnAHandle()
     {
         var body = Data.R15;
@@ -99,7 +99,7 @@ public sealed class TurnTests
         AssertSmooth(like, 20);
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectInAHandCanAim()
     {
         var body = R15() with { ObjectPoints = [new BodyPoint("muzzle", "RightHand", new Xf(new Vector3(0, -0.4f, -1.2f), Quaternion.Identity))] };
@@ -127,7 +127,7 @@ public sealed class TurnTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void TurnsFollowEachOtherWithoutAJump()
     {
         foreach (var turns in new Turn[][]
@@ -138,7 +138,7 @@ public sealed class TurnTests
         }) AssertSmooth(Play(R15(), Swaying, InFront, turns), 16);
     }
 
-    [Fact]
+    [PersonFact]
     public void TurnsSurviveTheFileAnotherLengthAndASlowerStretch()
     {
         var animation = new Animation(1, Swaying, Turn: [new("Head", 0, 0.5, "RightHand", [0.5, 0, 1], Joints: 2, Blend: 0.3), new("LeftHand", 0.2, 1, Against: "Head"), new("RightHand", 0, 1, Way: [0, 1, 0])]);
@@ -149,7 +149,7 @@ public sealed class TurnTests
         Assert.Equal(1, animation.Tune(new Tuning(0, 0.5, Speed: 0.5), Data.R15).Turn![0].To, 3);
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreExplained()
     {
         string Mistake(Reach[] reaches, params Turn[] turns) => Assert.Throws<ProjectProblem>(() => Play(Data.R15, Swaying, reaches, turns)).Message;

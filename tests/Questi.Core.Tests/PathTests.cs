@@ -7,7 +7,7 @@ public sealed class PathTests
 {
     private static readonly double[][] Arc = [[0.6, 0.2, 1.3], [1.4, 1, 1], [0.8, 1.7, 0.9]];
 
-    [Fact]
+    [PersonFact]
     public void APointPassesAllPlacesOfItsPath()
     {
         var take = Play(Data.R15, new Reach("RightHand", 0.2, 0.8, Path: Arc));
@@ -44,7 +44,7 @@ public sealed class PathTests
         Assert.InRange(path.Length, 5.8, 6.3);
     }
 
-    [Fact]
+    [PersonFact]
     public void APathCanMoveAlongWithAnotherPart()
     {
         var take = Play(Data.R15, new Reach("RightHand", 0, 1, Path: [[0.4, 0.4, 1.4], [0.2, 0.8, 1.4]]), new Reach("LeftHand", 0, 1, On: "RightHand", Path: [[-0.3, 0, 0], [-0.3, 0, 0.3]]));
@@ -65,7 +65,7 @@ public sealed class PathTests
             Assert.True(Vector3.Distance(Where(spider, "f3", frame / 60.0), Where(spider, "f3", (frame - 1) / 60.0)) < 0.15f, $"jumps at frame {frame}");
     }
 
-    [Fact]
+    [PersonFact]
     public void PathsSurviveTheFileAndAnotherLength()
     {
         var animation = new Animation(1, Leaning, Reach: [new Reach("RightHand", 0.2, 0.8, Path: [Arc[0], [1.4, 1, 1, 0.4], Arc[2]], Ease: Ease.Linear)]);
@@ -77,7 +77,7 @@ public sealed class PathTests
         Assert.Equal(0.4, animation.Reach![0].Path![1][3]);
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreExplained()
     {
         string Mistake(Reach reach) => Assert.Throws<ProjectProblem>(() => Play(Data.R15, reach)).Message;

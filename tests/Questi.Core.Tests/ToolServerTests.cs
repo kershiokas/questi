@@ -52,7 +52,7 @@ public sealed class ToolServerTests : IAsyncLifetime
         Assert.Contains("read_comments", _client.ServerInstructions);
     }
 
-    [Fact]
+    [PersonFact]
     public async Task ExportsOneMoveOrAllThatAreNotEmpty()
     {
         await ExpectMistake("only empty poses", "export");
@@ -78,7 +78,7 @@ public sealed class ToolServerTests : IAsyncLifetime
             Arguments = ["mcp"],
         }));
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order(StringComparer.Ordinal);
-        Assert.Equal(Names.Append("import_animation").Order(StringComparer.Ordinal), names);
+        Assert.Equal(Names.Concat(["import_animation", "import_body", "set_body"]).Order(StringComparer.Ordinal), names);
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class ToolServerTests : IAsyncLifetime
         Assert.Contains("questi draft", Guide.ForCommands);
     }
 
-    [Fact]
+    [PersonFact]
     public async Task ACommentBecomesANewVersionAndAnAnswer()
     {
         var comments = Said(await Call("read_comments"));
@@ -116,7 +116,7 @@ public sealed class ToolServerTests : IAsyncLifetime
         Assert.Equal([CommentState.Answered, CommentState.Open, CommentState.Draft], _kick.ReadNotes().Comments.Select(c => c.State));
     }
 
-    [Fact]
+    [PersonFact]
     public async Task AnObjectChangesHandsThroughTheTools()
     {
         _kick.ChangeObjects(Library.Load(), o => o.Add("Sword", "RightHand", Xf.Identity));
@@ -128,14 +128,14 @@ public sealed class ToolServerTests : IAsyncLifetime
         Assert.Contains("a part called \"Sword\" on a Motor6D. Part0 is RightHand", Said(await Call("export", ("move", "kick"))));
     }
 
-    [Fact]
+    [PersonFact]
     public async Task AnimationsMayAlsoArriveAsText()
     {
         await Call("try_animation", ("move", "kick"), ("animation", Raised("RightUpperLeg", "bend").GetRawText()));
         Assert.Equal(2, _kick.ReadDraft().Poses.Count);
     }
 
-    [Fact]
+    [PersonFact]
     public async Task MistakesComeBackAsWordsAndChangeNothing()
     {
         await ExpectMistake("RightLeg", "try_animation", ("move", "kick"), ("animation", Raised("RightLeg", "bend")));
@@ -155,7 +155,7 @@ public sealed class ToolServerTests : IAsyncLifetime
         Assert.Equal([1], _kick.FindVersions());
     }
 
-    [Fact]
+    [PersonFact]
     public async Task TheAiKnowsWhetherTheLengthIsItsOwnChoice()
     {
         await Call("add_move", ("name", "Free"));
@@ -171,7 +171,7 @@ public sealed class ToolServerTests : IAsyncLifetime
         Assert.Contains("yours to decide", Said(await Call("read_comments", ("move", "free"))));
     }
 
-    [Fact]
+    [PersonFact]
     public async Task VersionsCanBeSignedFromOutside()
     {
         await using var client = await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
@@ -187,7 +187,7 @@ public sealed class ToolServerTests : IAsyncLifetime
         Assert.Equal("Claude Sonnet 5.6", _kick.ReadVersion(2)!.By);
     }
 
-    [Fact]
+    [PersonFact]
     public async Task ABadWishForThePictureDoesNotLoseTheDraft()
     {
         var tried = Said(await Call("try_animation", ("move", "kick"), ("animation", Raised("RightUpperLeg", "bend")), ("views", new[] { "below" })));

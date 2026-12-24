@@ -5,7 +5,7 @@ namespace Questi.Core.Tests;
 
 public sealed class CarryingTests
 {
-    [Fact]
+    [PersonFact]
     public void TheBodyMovesAroundThePointThatHoldsIt()
     {
         foreach (var (body, carrier, point) in Bodies())
@@ -24,7 +24,7 @@ public sealed class CarryingTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void WithoutCarriesNothingMovesTheBody()
     {
         var take = new Animation(1, Turning("LowerTorso", 0, 40), Reach: [new Reach("RightHand", 0, 1)]).Play("T", Data.R15);
@@ -54,7 +54,7 @@ public sealed class CarryingTests
         AssertNear(end, take.Place(0.9)["belly"].Position, 0.001f, 0.9);
     }
 
-    [Fact]
+    [PersonFact]
     public void TwoHoldsShareTheBody()
     {
         var take = new Animation(1, [Still("LowerTorso")], Reach: [new Reach("LeftHand", 0, 1, [-1.2, 3, 0], Carries: true), new Reach("RightHand", 0, 1, [1.8, 3, 0], Carries: true)]).Play("T", Data.R15);
@@ -65,7 +65,7 @@ public sealed class CarryingTests
         AssertNear(new Vector3(1.8f, 3, 0), Where(take, "RightHand", 0.5), 0.06f, 0.5);
     }
 
-    [Fact]
+    [PersonFact]
     public void APlantedEndCarriesTheBodyAndKeepsTheLimbAsWritten()
     {
         var floor = Data.R15.LowestPoint(Data.R15.Solve(new Dictionary<string, Xf>()));
@@ -76,7 +76,7 @@ public sealed class CarryingTests
         Assert.Equal(-90, new BodyAngles(Data.R15).Read("LeftLowerLeg", take.Pose(0.5)["LeftLowerLeg"].Rotation).Bend, 0);
     }
 
-    [Fact]
+    [PersonFact]
     public void AHoldThatStoodBeforeKeepsItsPlace()
     {
         var floor = Data.R15.LowestPoint(Data.R15.Solve(new Dictionary<string, Xf>()));
@@ -86,7 +86,7 @@ public sealed class CarryingTests
         AssertFlows(take, 0.3f, "takes over");
     }
 
-    [Fact]
+    [PersonFact]
     public void ThePointCanTakeTheBodyAlongAPath()
     {
         var take = new Animation(1, [Still("LowerTorso")], Reach: [new Reach("RightHand", 0, 1, Path: [[0, 3, 0], [2, 4, 1], [4, 3, 0]], Carries: true)]).Play("T", Data.R15);
@@ -95,7 +95,7 @@ public sealed class CarryingTests
         AssertNear(new Vector3(4, 0, 0), take.Place(1)["LowerTorso"].Position - take.Place(0)["LowerTorso"].Position, 0.01f, 1);
     }
 
-    [Fact]
+    [PersonFact]
     public void AFlightBeginsWhereTheHoldLetsGoAndLandsOnTheNextOne()
     {
         var floor = Data.R15.LowestPoint(Data.R15.Solve(new Dictionary<string, Xf>()));
@@ -135,7 +135,7 @@ public sealed class CarryingTests
         AssertFlows(take, EasedPeak(take), "far");
     }
 
-    [Fact]
+    [PersonFact]
     public void AHangingBodyIsNotOutOfBalance()
     {
         var floor = Data.R15.LowestPoint(Data.R15.Solve(new Dictionary<string, Xf>()));
@@ -145,7 +145,7 @@ public sealed class CarryingTests
         Assert.DoesNotContain(Run(true), f => f.Kind == "balance");
     }
 
-    [Fact]
+    [PersonFact]
     public void AHeldPointThatTurnsDoesNotSlide()
     {
         var floor = Data.R15.LowestPoint(Data.R15.Solve(new Dictionary<string, Xf>()));
@@ -155,7 +155,7 @@ public sealed class CarryingTests
         Assert.Contains(Run(true), f => f is { Kind: "slide", Part: "RightFoot" });
     }
 
-    [Fact]
+    [PersonFact]
     public void LettingGoWithoutRisingIsExplained()
     {
         var take = new Animation(1, [Bend(0, 0), Bend(1, 0)], -3, Flight: [new Flight(0.4, 0.8)], Reach: [new Reach("RightHand", 0, 0.4, [0, 4, 0], Carries: true)]).Play("T", Data.R15);
@@ -173,7 +173,7 @@ public sealed class CarryingTests
         foreach (var time in new[] { 0.2, 0.5, 1, 1.4 }) AssertNear(before.Place(time)["belly"].Position, after.Place(time * 2)["belly"].Position, 0.03f, time);
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreExplained()
     {
         string Problem(Rig body, params Reach[] reaches) => Assert.Throws<ProjectProblem>(() =>

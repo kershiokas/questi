@@ -6,7 +6,7 @@ using SkiaSharp;
 
 namespace Questi.Core;
 
-public sealed class GlbFile
+public sealed partial class GlbFile
 {
     private const uint Magic = 0x46546C67;
     private const uint JsonChunk = 0x4E4F534A;
@@ -14,7 +14,10 @@ public sealed class GlbFile
 
     private static readonly SKColor BehindTransparent = new(190, 190, 192);
 
-    private readonly record struct Node(string Name, int Parent, Matrix4x4 World, int Mesh, bool Skinned);
+    private readonly record struct Node(string Name, int Parent, Matrix4x4 World, int Mesh, int Skin)
+    {
+        public bool Skinned => Skin >= 0;
+    }
 
     private readonly JsonElement _json;
     private readonly byte[] _binary;
@@ -62,8 +65,7 @@ public sealed class GlbFile
     {
         var meshNodes = _nodes.Where(n => n.Mesh >= 0).ToList();
         if (meshNodes.Count == 0) throw new InvalidDataException("The file has no meshes.");
-        if (meshNodes.Any(n => n.Skinned))
-            throw new NotSupportedException("The mesh bends with bone weights. Only bodies made of separate parts can be read so far.");
+        if (meshNodes.Any(n => n.Skinned)) return ToSkinnedRig(name, meshNodes);
         if (meshNodes.Any(n => n.Parent < 0 || _nodes[n.Parent].Mesh >= 0))
             throw new NotSupportedException("Every mesh must be parented to a bone.");
 
@@ -149,7 +151,7 @@ public sealed class GlbFile
                 parents[i],
                 world,
                 node.TryGetProperty("mesh", out var mesh) ? mesh.GetInt32() : -1,
-                node.TryGetProperty("skin", out _));
+                node.TryGetProperty("skin", out var skin) ? skin.GetInt32() : -1);
         }).ToArray();
     }
 
@@ -164,7 +166,9 @@ public sealed class GlbFile
         return Matrix4x4.CreateScale(scale) * Matrix4x4.CreateFromQuaternion(turn) * Matrix4x4.CreateTranslation(move);
     }
 
-    private IEnumerable<Mesh> ReadMesh(Node node)
+    private IEnumerable<Mesh> ReadMesh(Node node) => ReadPieces(node).Select(p => p.Mesh);
+
+    private IEnumerable<(JsonElement Attributes, Mesh Mesh)> ReadPieces(Node node)
     {
         Matrix4x4.Invert(node.World, out var inverse);
         var forNormals = Matrix4x4.Transpose(inverse);
@@ -185,7 +189,7 @@ public sealed class GlbFile
                 ? ReadFloats(uv.GetInt32(), 2).Select(p => new Vector2(p[0], p[1])).ToArray()
                 : new Vector2[points.Length];
             var (color, texture, twoSided) = ReadMaterial(piece);
-            yield return new Mesh(points, normals, texturePoints, corners, color, texture, twoSided);
+            yield return (attributes, new Mesh(points, normals, texturePoints, corners, color, texture, twoSided));
         }
     }
 

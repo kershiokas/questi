@@ -7,7 +7,7 @@ public sealed class PassingTests
 {
     private const string Stick = "Stick";
 
-    [Fact]
+    [PersonFact]
     public void WithoutEntriesTheObjectStaysInItsLimb()
     {
         var body = With(Data.R15, "RightHand");
@@ -17,7 +17,7 @@ public sealed class PassingTests
         Assert.False(take.Place(0.5).ContainsKey("Stick itself"));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheOtherHandHoldsItMirroredAndNothingJumps()
     {
         foreach (var (rig, from, to, carrier) in new[] { (Data.R15, "RightHand", "LeftHand", "UpperTorso"), (Invented.Spider(), "f0", "f1", "belly") })
@@ -33,7 +33,7 @@ public sealed class PassingTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void TheTakingHandGoesToTheObjectByItself()
     {
         var take = (Near([new ObjectHold(Stick, 0.6, "LeftHand", Approach: 0.4)]) with { Reach = [new Reach(Stick, 0.4, 0.6, [0.6, 0.3, 1.1], Blend: 0.3)], Turn = [new Turn(Stick, 0.4, 0.6, Way: [1, 0.3, 0.4], Blend: 0.3)] }).Play("T", With(Data.R15, "RightHand"));
@@ -44,7 +44,7 @@ public sealed class PassingTests
         for (var i = 1; i <= 72; i++) Assert.True(take.Pose(i / 60.0)["LeftUpperArm"].DegreesTo(take.Pose((i - 1) / 60.0)["LeftUpperArm"]) < 15, $"frame {i}");
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectIsLetGoAndStays()
     {
         var take = Moving([new ObjectHold(Stick, 0.4)]).Play("T", With(Data.R15, "RightHand"));
@@ -53,7 +53,7 @@ public sealed class PassingTests
         Assert.Contains(new MotionCheck(take with { Floor = -3 }, JointLimits.None).Run(), f => f.Kind == "object" && f.Text.Contains("nothing holds it"));
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectLiesWhereItWillBeTaken()
     {
         var take = Moving([new ObjectHold(Stick, 0), new ObjectHold(Stick, 0.5, "RightHand")]).Play("T", With(Data.R15, "RightHand"));
@@ -63,7 +63,7 @@ public sealed class PassingTests
         Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind == "object");
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectStandsWhereItIsPutAndPointsThatWay()
     {
         var take = Moving([new ObjectHold(Stick, 0, Place: [2, -1, 3], Way: [0, -1, 0])]).Play("T", With(Data.R15, "RightHand"));
@@ -74,7 +74,7 @@ public sealed class PassingTests
         }
     }
 
-    [Fact]
+    [PersonFact]
     public void AnObjectIsPickedUpAndPutDownAtAPlace()
     {
         var take = Near([new ObjectHold(Stick, 0, Place: [0.9, 0.3, 1.5], Way: [0, 0, 1]), new ObjectHold(Stick, 0.5, "RightHand", Approach: 0.4), new ObjectHold(Stick, 1.1, Place: [0.4, 0.2, 1.6], Approach: 0.3)])
@@ -83,7 +83,7 @@ public sealed class PassingTests
         Assert.True(Vector3.Distance(new Vector3(0.4f, 0.2f, -1.6f), Object(take, 1.2).Position) < 0.001f);
     }
 
-    [Fact]
+    [PersonFact]
     public void AHandAndTheHeadFollowAnObjectThatChangesHands()
     {
         var take = (Near([new ObjectHold(Stick, 0.6, "LeftHand", Approach: 0.4)]) with { Turn = [new Turn("Head", 0, 1.2, Stick)] }).Play("T", With(Data.R15, "RightHand"));
@@ -93,14 +93,14 @@ public sealed class PassingTests
         Assert.True(Vector3.Distance(Object(second, 1.1).Position, second.Place(1.1)["RightHand"].Apply(new Anatomy(Data.R15).Find("RightHand")!.Offset.Position)) < 0.15f);
     }
 
-    [Fact]
+    [PersonFact]
     public void TheObjectItselfCanBeBroughtSomewhereByWhoeverHoldsIt()
     {
         var take = (Near([new ObjectHold(Stick, 0.4, "LeftHand", Approach: 0.3)]) with { Reach = [new Reach(Stick, 0.8, 1.2, [-0.6, 0.6, 1.5])] }).Play("T", With(Data.R15, "RightHand"));
         Assert.True(Vector3.Distance(new Vector3(-0.6f, 0.6f, -1.5f), Object(take, 1).Position) < 0.05f);
     }
 
-    [Fact]
+    [PersonFact]
     public void ALoopMustBringTheObjectBack()
     {
         IEnumerable<Finding> Run(params ObjectHold[] holds) => new MotionCheck(new Animation(1, [Pose(0, "UpperTorso", 0), Pose(0.5, "UpperTorso", 40)], Loop: true, Objects: holds).Play("T", With(Data.R15, "RightHand")), JointLimits.None).Run();
@@ -108,7 +108,7 @@ public sealed class PassingTests
         Assert.DoesNotContain(Run(new ObjectHold(Stick, 0.4, "LeftHand"), new ObjectHold(Stick, 0.7, "RightHand")), f => f.Kind == "loop" && f.Text.Contains(Stick));
     }
 
-    [Fact]
+    [PersonFact]
     public void MistakesAreExplained()
     {
         string Problem(Animation animation, Rig? body = null) => Assert.Throws<ProjectProblem>(() => animation.Play("T", body ?? With(Data.R15, "RightHand"))).Message;
@@ -123,7 +123,7 @@ public sealed class PassingTests
         Assert.Contains("no single limb", Problem(Moving([new ObjectHold(Stick, 0.5, "LeftHand")]) with { Reach = [new Reach(Stick, 0.3, 0.8, [0, 0, 1])] }));
     }
 
-    [Fact]
+    [PersonFact]
     public void TheFileKeepsTheEntriesAndTheirTimes()
     {
         var animation = Moving([new ObjectHold(Stick, 0.5, "LeftHand", Approach: 0.2), new ObjectHold(Stick, 0.8, Place: [1, 0, 1], Way: [0, 1, 0]), new ObjectHold(Stick, 0.9, "Head", Keep: true)]);
@@ -134,7 +134,7 @@ public sealed class PassingTests
         Assert.DoesNotContain("objects", Moving([]).Write());
     }
 
-    [Fact]
+    [PersonFact]
     public void AShownTakeCanBePlayedAgain()
     {
         var animation = Moving([new ObjectHold(Stick, 0.4, "LeftHand"), new ObjectHold(Stick, 0.8)]);
@@ -143,7 +143,7 @@ public sealed class PassingTests
         foreach (var time in new[] { 0, 0.3, 0.6, 1 }) Same(Object(first, time), Object(again, time * 2));
     }
 
-    [Fact]
+    [PersonFact]
     public void TwoOfTheSameKindHaveTheirOwnNames()
     {
         var placed = PlacedObjects.None.Add(Stick, "RightHand", Grip).Add(Stick, "LeftHand", Grip);
