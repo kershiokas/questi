@@ -6,10 +6,11 @@
     <StackPanel x:Name="Form" DockPanel.Dock="Top" Margin="16,20,16,16" Spacing="8">
       <TextBlock x:Name="FormTitle" Classes="heading" Text="NEW COMMENT" Margin="0" />
       <StackPanel x:Name="TargetForm" Spacing="8">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock x:Name="PartName" VerticalAlignment="Center" TextWrapping="Wrap" />
-          <Button x:Name="ClearPart" Grid.Column="1" Classes="small" Content="WHOLE BODY" />
-        </Grid>
+        <TextBlock x:Name="PartName" TextWrapping="Wrap" />
+        <StackPanel x:Name="PartButtons" Orientation="Horizontal" Spacing="4">
+          <Button x:Name="WholeLimb" Classes="small" Content="WHOLE LIMB" />
+          <Button x:Name="ClearPart" Classes="small" Content="WHOLE BODY" />
+        </StackPanel>
         <StackPanel x:Name="Moments" Orientation="Horizontal" Spacing="4">
           <Button x:Name="WholeMove" Classes="small" Content="WHOLE MOVE" />
           <Button x:Name="ThisFrame" Classes="small" Content="THIS FRAME" />
@@ -49,7 +50,7 @@
             <TextBlock Classes="heading" Text="COMMENTS" Margin="0" VerticalAlignment="Center" />
             <Button x:Name="ShowClosed" Grid.Column="1" Classes="small" IsVisible="False" />
           </Grid>
-          <TextBlock x:Name="NoComments" Text="None yet. Click a body part or mark a stretch under the playback bar, then write what you see. DRAW lets you show it on the picture. SEND also takes what is still in the box."
+          <TextBlock x:Name="NoComments" Text="None yet. Click a body part or mark a stretch, then describe the change."
                      TextWrapping="Wrap" Foreground="{StaticResource Quiet}" FontSize="13" />
           <StackPanel x:Name="Cards" Spacing="6" />
         </StackPanel>

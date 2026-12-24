@@ -47,7 +47,7 @@
             <TextBox x:Name="ItemName" />
           </StackPanel>
           <StackPanel>
-            <TextBlock Classes="label" Text="What it is for, the AI reads this" />
+            <TextBlock Classes="label" Text="Note for the AI" />
             <TextBox x:Name="Note" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="200" />
           </StackPanel>
           <StackPanel Spacing="8">
@@ -57,7 +57,7 @@
             <Button x:Name="RemoveFrames" Content="REMOVE THESE FRAMES" />
           </StackPanel>
           <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Quiet}"
-                     Text="Drag on the picture to keep only one area. Drag in the lane under the bar to keep only one stretch. Then cut into frames." />
+                     Text="Drag on the picture to crop, or under the bar to choose a stretch. Then cut into frames." />
         </StackPanel>
       </ScrollViewer>
     </Border>

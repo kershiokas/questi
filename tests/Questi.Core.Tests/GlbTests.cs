@@ -56,15 +56,14 @@ public class GlbTests
     {
         var blender = Rig.Load(Data.BlenderBody);
         Assert.Equal(Data.R15.Parts.Keys.Order(), blender.Parts.Keys.Order());
-        var move = Data.Move("right_slash");
-        for (var time = 0.0; time < move.Length; time += 0.02)
+        for (var step = 0; step < 20; step++)
         {
-            var pose = move.Sample(move.Scenes[0], time);
+            var pose = Data.R15.Joints.Select((j, i) => (j.Part, i)).ToDictionary(p => p.Part, p => Xf.FromYawPitchRoll(p.i * 37 % 50 - 25, (p.i * 23 + step * 7) % 60 - 30, p.i * 17 % 40 - 20));
             var (ours, theirs) = (Data.R15.Solve(pose), blender.Solve(pose));
             foreach (var part in blender.Parts.Keys)
             {
                 var apart = (ours[part].Position - theirs[part].Position).Length();
-                Assert.True(apart < 0.05, $"{part} is {apart:0.00} studs off at {time:0.00} s");
+                Assert.True(apart < 0.05, $"{part} is {apart:0.00} studs off in step {step}");
             }
         }
     }

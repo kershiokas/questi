@@ -8,23 +8,29 @@ namespace Questi.Cli;
 public static class Program
 {
     private const string Help = """
-        questi info                 what can be looked at
-        questi info <move>          length, stretches, and where hands, feet and blade are over time
+        questi info                 which bodies and objects there are
+        questi info --move <name>   length, stretches, and where hands, feet and blade are over time
         questi animate              how to change an animation, read this first when you are asked to
         questi draft                writes the current animation of a move to a file you can change
         questi save                 makes the draft the new version: --by "name and model" --changes "what changed"
         questi versions             all versions of a move and what changed
-        questi check <move>         snaps, impossible bends, sliding feet, parts going through each other
-        questi sheet <move>         one picture with several frames from several angles
+        questi check                snaps, jerks, impossible bends, still limbs, sliding feet, parts going through each other
+                                    --loop also looks at the seam of a move that is not marked as a loop
+        questi sheet                one picture with several frames from several angles
         questi projects             projects in the projects folder. A project holds many moves
         questi moves                the moves of a project
         questi new "Kick"           adds a move that starts from an empty pose
+        questi layer                which limbs a move uses and which move wins: --parts UpperTorso --without Head --layer 4 --over walk
+        questi import <file>        Roblox animations from a .rbxmx or .rbxm as moves. --name <text> --body <name> --goal <text>
         questi comments             open comments of all moves, and what is good and must not change
         questi reply 3 "text"       says what was changed for comment 3 of a move
         questi refs                 the project's references, each with one picture of its frames
         questi wall --ref 2         a new picture of frames, for a closer look at a reference
         questi wall <video>         the same for any video, GIF or pictures, without a project
         questi compare --ref 2      the reference's frames above ours
+        questi export               a move as a Roblox animation, a .rbxmx file for Studio. --loop --version <n> --out <file.rbxmx>
+                                    --in-place takes the travel out and writes it to a second file
+        questi export --all         all moves of a project in one file, one per kind of body
         questi mcp                  the same as tools for an AI program. --project <name|folder> allows only that project, --by <name> signs all versions
 
         For wall:
@@ -48,13 +54,10 @@ public static class Program
           --file <text.txt>         for reply: reads a longer answer from a file
 
         For new:
-          --goal <text> --body <name> --holding <name>    body and object are otherwise like the project's last move
+          --goal <text> --body <name>    the body is otherwise the one of the project's last move
           --length <s>              only if a certain length is wanted
 
-        For every command with a move:
-          --while <name>            what the body does at the same time, such as standing
-          --body <name>             which body
-          --holding <name>          which object, or nothing
+        For most commands:
           --json                    numbers for programs
 
         For info and sheet:
@@ -65,12 +68,13 @@ public static class Program
 
         For sheet:
           --views front,right,top   from front, back, left, right, top, corner
-          --close                   zoom in on the body, the blade may leave the picture
+          --close                   zoom in on the body, objects and trails may leave the picture
+          --trail RightHand,Head    the way of these points, one dot per frame, otherwise the two ends that travel furthest. none for no trails
           --cell <pixels>           size of one frame, 256 if it fits
           --out <file.png>          where to save, otherwise in the sheets folder
         """;
 
-    private static readonly string[] MoveOptions = ["while", "body", "holding", "project", "move", "version"];
+    private static readonly string[] MoveOptions = ["project", "move", "version"];
     private static readonly string[] WallOptions = ["from", "to", "frames", "at", "crop", "out"];
     private static readonly string[] TimeOptions = ["at", "frames", "from", "to", "comment"];
 
@@ -109,14 +113,17 @@ public static class Program
         return command switch
         {
             "info" => With(c => c.Info, [.. MoveOptions, .. TimeOptions], ["json", "even", "draft"]),
-            "check" => With(c => c.Check, MoveOptions, ["json", "draft"]),
-            "sheet" => With(c => c.DrawSheet, [.. MoveOptions, .. TimeOptions, "views", "cell", "out"], ["json", "even", "close", "draft"]),
+            "check" => With(c => c.Check, MoveOptions, ["json", "draft", "loop"]),
+            "sheet" => With(c => c.DrawSheet, [.. MoveOptions, .. TimeOptions, "views", "cell", "out", "trail"], ["json", "even", "close", "draft"]),
             "projects" => With(c => c.ListProjects, [], ["json"]),
             "draft" => With(c => c.StartDraft, ["project", "move", "version", "length"], ["fresh"]),
             "save" => With(c => c.Save, ["project", "move", "by", "changes"], []),
+            "export" => With(c => c.Export, ["project", "move", "version", "out"], ["loop", "all", "in-place"]),
             "versions" => With(c => c.ListVersions, ["project", "move"], ["json"]),
             "moves" => With(c => c.ListMoves, ["project"], ["json"]),
-            "new" => With(c => c.AddMove, ["project", "goal", "length", "body", "holding"], []),
+            "new" => With(c => c.AddMove, ["project", "goal", "length", "body"], []),
+            "layer" => With(c => c.SetLayer, ["project", "move", "parts", "without", "layer", "over"], []),
+            "import" => With(c => c.Import, ["project", "name", "body", "goal"], []),
             "comments" => With(c => c.ShowComments, ["project", "move"], ["json", "all"]),
             "reply" => With(c => c.Reply, ["project", "move", "file"], []),
             "refs" => With(c => c.ListReferences, ["project"], ["json"]),

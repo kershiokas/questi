@@ -84,7 +84,7 @@ public partial class MainWindow
         if (_notes.Comments.FirstOrDefault(c => c.Id == id) is not { } comment || await MakeComparison(comment) is not { } path) return;
         (PictureShown.Source as Bitmap)?.Dispose();
         PictureShown.Source = new Bitmap(path);
-        PictureTitle.Text = $"Comment {id}: the reference above, ours below";
+        PictureTitle.Text = $"Comment {id}: reference above, move below";
         Cover.IsVisible = PictureDialog.IsVisible = true;
     }
 }

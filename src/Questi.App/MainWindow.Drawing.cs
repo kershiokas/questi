@@ -33,10 +33,22 @@ public partial class MainWindow
 
     private void SetDrawing(bool drawing)
     {
+        if (drawing && _settingUp)
+        {
+            if (!MayLeaveSetup()) return;
+            StopSetup();
+        }
+        if (drawing && IsTuning)
+        {
+            if (!MayLeaveTuning()) return;
+            StopTuning();
+        }
         _drawing = drawing;
         if (drawing)
         {
             if (_placing) SetPlacing(false);
+            SetLayering(false);
+            SetCasting(false);
             var pending = _sketches.Count > 0;
             if (ChosenDrawing is not null) ChoosePart(null);
             _playback.Seek(pending ? _drawnAt : Math.Min(_take!.Length, Math.Round(_playback.Time * Take.FrameRate) / Take.FrameRate));
@@ -56,7 +68,7 @@ public partial class MainWindow
         {
             _playback.Seek(_drawnAt);
             ShowPose();
-            Comments.Complain("Your drawing belongs to this moment. Add it as a comment first, then draw on another moment.");
+            Comments.Complain("Add or clear the current drawing first.");
             return;
         }
         var angle = Angle.From(View.Camera);
@@ -64,7 +76,7 @@ public partial class MainWindow
         if (index >= 0) _sketches[index] = _sketches[index] with { Strokes = [.. _sketches[index].Strokes, stroke] };
         else if (_sketches.Count == MostSketches)
         {
-            Comments.Complain($"A drawing can have {MostSketches} angles at most.");
+            Comments.Complain($"{MostSketches} angles at most.");
             return;
         }
         else _sketches.Add(new Sketch(angle, [stroke]));
@@ -98,7 +110,7 @@ public partial class MainWindow
     }
 
     private Drawing? ReadDrawing() =>
-        _sketches.Count == 0 ? null : DrawingReader.Read(_take!, _drawnAt, [.. _sketches]);
+        _sketches.Count == 0 ? null : DrawingReader.Read(Shown!, _drawnAt, [.. _sketches]);
 
     private void ShowStrokes()
     {
@@ -127,12 +139,16 @@ public partial class MainWindow
 
     private void ShowHint()
     {
-        Hint.Text = _placing ? _choosingLimb is { } choosing ? $"Click the body part that {choosing.Name} belongs to. Turn the body if you cannot see it"
-                : ChosenObject is null ? "Add an object" : "Drag a square to move the object, drag a ring to turn it"
-            : !_drawing ? "Drag to turn, scroll to zoom, click a body part to comment on it"
-            : _sketches.Count == 0 ? "Drag to draw. Turn with the right mouse button"
-            : "To show depth, turn with the right mouse button and draw the same thing from there";
-        Hint.FontSize = _choosingLimb is null ? 12 : 16;
-        Hint.Foreground = _choosingLimb is null ? (Avalonia.Media.IBrush)this.FindResource("Quiet")! : Avalonia.Media.Brushes.White;
+        Hint.Text = _settingUp ? _addingPoint ? "Click a spot on the body or an object" : "Click a limb to name it"
+            : _casting ? ChosenCharacter is null ? "Add a character" : "Drag a square to move, the ring to turn"
+            : _layering ? "Click a part to add or remove it with all that hangs on it, Shift for only that part"
+            : _placing ? _choosingLimb is { } choosing ? $"Click a body part for {choosing.Name}{FittingInWords}"
+                : ChosenObject is null ? "Add an object" : "Drag a square to move, a ring to turn"
+            : !_drawing ? "Drag to turn, scroll to zoom, click a body part to comment, Shift for several"
+            : _sketches.Count == 0 ? "Drag to draw, right drag to turn"
+            : "For depth, turn with the right mouse button and draw it again";
+        var asking = _choosingLimb is not null || _addingPoint;
+        Hint.FontSize = asking ? 16 : 12;
+        Hint.Foreground = !asking ? (Avalonia.Media.IBrush)this.FindResource("Quiet")! : Avalonia.Media.Brushes.White;
     }
 }

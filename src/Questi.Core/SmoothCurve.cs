@@ -2,6 +2,9 @@ namespace Questi.Core;
 
 public sealed class SmoothCurve
 {
+    private const int RoundsAround = 2;
+    private const double SameTime = 1e-6;
+
     private readonly double[] _times;
     private readonly double[][] _values;
     private readonly double[][] _slopes;
@@ -28,6 +31,16 @@ public sealed class SmoothCurve
             }
         }
     }
+
+    public static List<double[]> Rounds(IReadOnlyList<double[]> keys, double length)
+    {
+        var closed = IsClosed(keys, length);
+        var one = closed ? keys.SkipLast(1).ToList() : keys;
+        var further = keys[0].Select((v, c) => c == 0 ? length : closed ? keys[^1][c] - v : 0).ToArray();
+        return Enumerable.Range(-RoundsAround, 2 * RoundsAround + 1).SelectMany(n => one.Select(k => k.Select((v, c) => v + n * further[c]).ToArray())).ToList();
+    }
+
+    public static bool IsClosed(IReadOnlyList<double[]> keys, double length) => keys.Count > 1 && keys[^1][0] - keys[0][0] >= length - SameTime;
 
     public double[] At(double time)
     {

@@ -8,6 +8,10 @@ using Questi.Core;
 
 namespace Questi.App;
 
+public sealed record PointMark(int Id, Xf Place, string Name, bool Chosen);
+
+public sealed record Spot(Hit Hit, System.Numerics.Vector3? Outward);
+
 public sealed class Viewport : Control
 {
     private const double MostPixels = 1_600_000;
@@ -19,7 +23,7 @@ public sealed class Viewport : Control
     private Point? _dragFrom;
     private Point _pressedAt;
     private bool _turning;
-    private string? _highlight;
+    private IReadOnlyList<string> _highlight = [];
     private StrokeKind? _tool;
     private List<Dot>? _drawn;
     private IReadOnlyList<Stroke> _strokes = [];
@@ -27,7 +31,22 @@ public sealed class Viewport : Control
     private static readonly IPen StrokeEdge = new Pen(Brushes.Black, 7, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly IPen StrokeInk = new Pen(new SolidColorBrush(Color.Parse("#FF3DDB")), 4, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly IBrush[] AxisColors = [new SolidColorBrush(Color.Parse("#FF5A5F")), new SolidColorBrush(Color.Parse("#6FD66F")), new SolidColorBrush(Color.Parse("#5AA9FF"))];
+    private static readonly IBrush TipColor = new SolidColorBrush(Color.Parse("#FFD63C"));
+    private static readonly IPen TipEdge = new Pen(Brushes.Black, 2);
     private const double HandleReach = 9;
+    private const double MarkReach = 10;
+    private const float ArrowLength = 0.45f;
+    private static readonly IPen MarkArrow = new Pen(TipColor, 2.5);
+    private static readonly Typeface Face = new("Bahnschrift, Segoe UI");
+    private const double TargetSize = 7;
+    private static readonly IPen TargetEdge = new Pen(Brushes.Black, 5);
+    private static readonly IPen TargetMet = new Pen(TipColor, 2);
+    private static readonly IPen PathLine = new Pen(TipColor, 1.5, new DashStyle([4, 3], 0));
+    private static readonly IPen TargetMissed = new Pen(new SolidColorBrush(Color.Parse("#FF3B3F")), 2);
+    private IReadOnlyList<PointMark> _marks = [];
+    private IReadOnlyList<ReachTarget> _targets = [];
+    private IReadOnlyList<TurnTarget> _turns = [];
+    private IReadOnlyDictionary<string, uint>? _tints;
     private Xf? _handlesAt;
     private Handle? _hovered;
     private (Handle Handle, Xf Start, System.Numerics.Vector2 From)? _grabbed;
@@ -42,6 +61,57 @@ public sealed class Viewport : Control
     public event Action? CameraChanged;
     public event Action<Xf>? HandleDragged;
     public event Action? HandleReleased;
+    public event Action<int>? MarkClicked;
+
+    public Spot? Clicked { get; private set; }
+
+    public bool Adding { get; private set; }
+
+    public IReadOnlyList<PointMark> Marks
+    {
+        get => _marks;
+        set
+        {
+            _marks = value;
+            InvalidateVisual();
+        }
+    }
+
+    public IReadOnlyList<ReachTarget> Targets
+    {
+        get => _targets;
+        set
+        {
+            if (_targets.Count == 0 && value.Count == 0) return;
+            _targets = value;
+            InvalidateVisual();
+        }
+    }
+
+    public IReadOnlyList<TurnTarget> Turns
+    {
+        get => _turns;
+        set
+        {
+            if (_turns.Count == 0 && value.Count == 0) return;
+            _turns = value;
+            InvalidateVisual();
+        }
+    }
+
+    public IReadOnlyDictionary<string, uint>? Tints
+    {
+        get => _tints;
+        set
+        {
+            _tints = value;
+            InvalidateVisual();
+        }
+    }
+
+    public System.Numerics.Vector3? TipAt { get; set; }
+
+    public IReadOnlyList<Handle> HandleChoice { get; set; } = Handles.All;
 
     public Xf? HandlesAt
     {
@@ -75,7 +145,7 @@ public sealed class Viewport : Control
         }
     }
 
-    public string? Highlight
+    public IReadOnlyList<string> Highlight
     {
         get => _highlight;
         set
@@ -115,16 +185,63 @@ public sealed class Viewport : Control
             _picture = new Picture(size.Width, size.Height);
             _bitmap = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
         }
-        _renderer.Draw(_picture, _camera, _rig, _world, _floor, highlight: _highlight);
+        _renderer.Draw(_picture, _camera, _rig, _world, _floor, highlight: _highlight, tints: _tints);
         Bitmaps.Fill(_bitmap, _picture);
         context.DrawImage(_bitmap, new Rect(0, 0, size.Width, size.Height), new Rect(Bounds.Size));
         using (context.PushClip(new Rect(Bounds.Size)))
             foreach (var stroke in _drawn is { Count: > 1 } && _tool is { } tool ? _strokes.Append(new Stroke(tool, _drawn)) : _strokes)
                 DrawStroke(context, stroke);
+        using (context.PushClip(new Rect(Bounds.Size)))
+        {
+            foreach (var turn in _turns) DrawTurn(context, turn);
+            foreach (var target in _targets) DrawTarget(context, target);
+            foreach (var mark in _marks) DrawMark(context, mark);
+        }
         if (_handlesAt is not { } place) return;
         using (context.PushClip(new Rect(Bounds.Size)))
-            foreach (var handle in Handles.All) DrawHandle(context, place, handle);
+        {
+            foreach (var handle in HandleChoice) DrawHandle(context, place, handle);
+            if (TipAt is { } tip && DrawingReader.Project(_camera, tip) is { } end) context.DrawEllipse(TipColor, TipEdge, ToScreen(end), 6, 6);
+        }
     }
+
+    private void DrawTurn(DrawingContext context, TurnTarget turn)
+    {
+        if (DrawingReader.Project(_camera, turn.From) is not { } from || DrawingReader.Project(_camera, turn.To) is not { } to) return;
+        context.DrawLine(TargetEdge, ToScreen(from), ToScreen(to));
+        context.DrawLine(turn.Missing > MotionCheck.SmallTurnMiss ? TargetMissed : TargetMet, ToScreen(from), ToScreen(to));
+    }
+
+    private void DrawTarget(DrawingContext context, ReachTarget target)
+    {
+        foreach (var (from, to) in (target.Path ?? []).Zip((target.Path ?? []).Skip(1)))
+            if (DrawingReader.Project(_camera, from) is { } start && DrawingReader.Project(_camera, to) is { } stop) context.DrawLine(PathLine, ToScreen(start), ToScreen(stop));
+        if (DrawingReader.Project(_camera, target.Place) is not { } at) return;
+        var (middle, missed) = (ToScreen(at), target.Missing > MotionCheck.SmallMiss);
+        var end = missed && DrawingReader.Project(_camera, target.Now) is { } now ? ToScreen(now) : (Point?)null;
+        var square = new Rect(middle.X - TargetSize, middle.Y - TargetSize, 2 * TargetSize, 2 * TargetSize);
+        foreach (var pen in new[] { TargetEdge, missed ? TargetMissed : TargetMet })
+        {
+            context.DrawRectangle(null, pen, square);
+            if (end is { } point) context.DrawLine(pen, middle, point);
+        }
+    }
+
+    private void DrawMark(DrawingContext context, PointMark mark)
+    {
+        if (DrawingReader.Project(_camera, mark.Place.Position) is not { } at) return;
+        var middle = ToScreen(at);
+        if (DrawingReader.Project(_camera, mark.Place.Position - mark.Place.Turn(System.Numerics.Vector3.UnitZ) * ArrowLength) is { } end)
+            context.DrawLine(MarkArrow, middle, ToScreen(end));
+        context.DrawEllipse(mark.Chosen ? Brushes.White : TipColor, TipEdge, middle, 6, 6);
+        var name = new FormattedText(mark.Name, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 13, Brushes.White);
+        context.FillRectangle(new SolidColorBrush(Color.Parse("#C01C1F25")), new Rect(middle.X + 10, middle.Y - 20, name.Width + 8, name.Height + 2));
+        context.DrawText(name, new Point(middle.X + 14, middle.Y - 19));
+    }
+
+    private PointMark? MarkAt(Point point) => _marks
+        .Select(m => (Mark: m, Away: DrawingReader.Project(_camera, m.Place.Position) is { } at ? Point.Distance(ToScreen(at), point) : double.MaxValue))
+        .Where(m => m.Away <= MarkReach).OrderBy(m => m.Away).FirstOrDefault().Mark;
 
     private void DrawHandle(DrawingContext context, Xf place, Handle handle)
     {
@@ -139,7 +256,7 @@ public sealed class Viewport : Control
     }
 
     private Handle? HandleAt(Point point) => _handlesAt is { } place && Bounds.Height > 0
-        ? Handles.Find(_camera, place, ToDot(point).ToVector(), (float)(HandleReach / (Bounds.Height / 2))) : null;
+        ? Handles.Find(_camera, place, ToDot(point).ToVector(), (float)(HandleReach / (Bounds.Height / 2)), HandleChoice) : null;
 
     private void DrawStroke(DrawingContext context, Stroke stroke)
     {
@@ -175,8 +292,23 @@ public sealed class Viewport : Control
         else if ((dot.ToVector() - drawn[^1].ToVector()).Length() > 0.006f) drawn.Add(dot);
     }
 
-    private string? PartAt(Point point) => _picture is null ? null
-        : _renderer.PartAt((int)(point.X / Bounds.Width * _picture.Width), (int)(point.Y / Bounds.Height * _picture.Height));
+    private Spot? SpotAt(Point point)
+    {
+        if (_picture is null) return null;
+        var (x, y) = ((int)(point.X / Bounds.Width * _picture.Width), (int)(point.Y / Bounds.Height * _picture.Height));
+        return _renderer.HitAt(x, y) is { } hit ? new Spot(hit, _renderer.OutwardAt(x, y)) : null;
+    }
+
+    private void Click(Point point)
+    {
+        if (MarkAt(point) is { } mark)
+        {
+            MarkClicked?.Invoke(mark.Id);
+            return;
+        }
+        Clicked = SpotAt(point);
+        PartClicked?.Invoke(Clicked?.Hit.Part);
+    }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -243,7 +375,8 @@ public sealed class Viewport : Control
             if (drawn.Count > 1 && new Stroke(tool, drawn) is { Size: > SmallestStroke } stroke) StrokeDrawn?.Invoke(stroke);
             return;
         }
-        if (_dragFrom is not null && !_turning && _tool is null) PartClicked?.Invoke(PartAt(e.GetPosition(this)));
+        Adding = (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Control)) != 0;
+        if (_dragFrom is not null && !_turning && _tool is null) Click(e.GetPosition(this));
         _dragFrom = null;
     }
 

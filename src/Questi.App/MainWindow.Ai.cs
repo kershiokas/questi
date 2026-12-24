@@ -76,11 +76,11 @@ public partial class MainWindow
             _ => null,
         };
         var choice = UsesOwnChat
-            ? new AiChoice(false, "OFF (LOCAL CHAT)", "SEND copies a message for your own AI chat." + (_settings.Ai is null && how is not null ? $" {how}" : ""),
+            ? new AiChoice(false, "OFF (LOCAL CHAT)", "SEND copies a message for your chat." + (_settings.Ai is null && how is not null ? $" {how}" : ""),
                 _settings.Ai is null && how is not null, [], null, null)
             : _aiStatus is null ? new AiChoice(false, $"CHECKING {name.ToUpperInvariant()}", null, false, [], null, null)
             : !ready ? new AiChoice(false, $"OFF ({name.ToUpperInvariant()} IS {(_aiStatus.State == AiState.Missing ? "NOT INSTALLED" : "NOT SIGNED IN")})", _aiStatus.State == AiState.Missing ? _ai.HowToInstall : _ai.HowToSignIn, true, [], null, null)
-            : new AiChoice(true, "ON", ChosenModel!.Id.Contains("fable") ? "This model can cost credits on top of your plan, without asking again." : null,
+            : new AiChoice(true, "ON", ChosenModel!.Id.Contains("fable") ? "May use credits on top of your plan." : null,
                 false, _aiStatus.Models, ChosenModel, ChosenEffort);
         Comments.Ai.Show(choice);
         Start.Ai.Show(choice);
@@ -96,7 +96,7 @@ public partial class MainWindow
         }
         catch (Exception problem) when (IsExpected(problem))
         {
-            Say($"Your choice could not be saved. {problem.Message}");
+            Say($"Settings not saved. {problem.Message}");
         }
         Dispatcher.UIThread.Post(ShowAi);
     }
@@ -105,8 +105,8 @@ public partial class MainWindow
     {
         if (UsesOwnChat || _aiStatus is { State: AiState.Ready }) return true;
         Say(_aiStatus is null
-            ? $"Questi is still looking for {_ai.Name}. Try again in a moment."
-            : $"{(_aiStatus.State == AiState.Missing ? $"{_ai.Name} is not installed. {_ai.HowToInstall}" : $"{_ai.Name} is not signed in. {_ai.HowToSignIn}")}\n\nOr click MCP to use your own chat.");
+            ? $"Checking {_ai.Name}. Try again in a moment."
+            : $"{(_aiStatus.State == AiState.Missing ? $"{_ai.Name} is not installed. {_ai.HowToInstall}" : $"{_ai.Name} is not signed in. {_ai.HowToSignIn}")}\n\nOr switch MCP off to use your own chat.");
         return false;
     }
 
@@ -116,13 +116,15 @@ public partial class MainWindow
         var job = new AiJob(project.Folder, Path.Combine(AppContext.BaseDirectory, "questi.exe"), Cli.Guide.ForRuns, Cli.Guide.RunMessage, model, ChosenEffort);
         _starting = true;
         ShowSending();
+        IReadOnlyDictionary<string, int> before;
         try
         {
+            before = project.LatestVersions();
             _run = await Task.Run(() => AiRun.Start(_ai, job, news => Dispatcher.UIThread.Post(() => Work.Tell(news))));
         }
         catch (Exception problem) when (IsExpected(problem))
         {
-            Say($"{problem.Message} Your comments are sent and stay open.");
+            Say($"{problem.Message} Your comments stay open.");
             return;
         }
         finally
@@ -135,6 +137,7 @@ public partial class MainWindow
         var result = await run.Finished;
         _run = null;
         Work.End(result);
+        NoteCosts(project, before, result, _ai.Signature(model));
         if (!IsVisible)
         {
             LeaveForGood();
@@ -144,6 +147,22 @@ public partial class MainWindow
         ReadNotesIfChanged();
         ShowMovesIfChanged();
         ShowAi();
+    }
+
+    private void NoteCosts(Project project, IReadOnlyDictionary<string, int> before, AiResult result, string by)
+    {
+        if (result.Usage is not { } usage) return;
+        try
+        {
+            project.AddCosts(before, by, usage, result.Took);
+        }
+        catch (Exception problem) when (IsExpected(problem))
+        {
+            return;
+        }
+        if (_move is null) return;
+        FollowVersions();
+        ShowVersions();
     }
 
     private void StopWork()

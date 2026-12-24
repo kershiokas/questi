@@ -124,7 +124,7 @@ public partial class ReferencePage : UserControl
             {
                 Tell(problem.Message);
             }
-        if (menu.Items.Count == 0) Tell("The other projects in the projects folder have no references.");
+        if (menu.Items.Count == 0) Tell("No references in other projects.");
         else menu.ShowAt(CopyFrom);
     }
 
@@ -159,15 +159,15 @@ public partial class ReferencePage : UserControl
         if (_shown is null) return;
         var (source, crop, from, to, count) = (_source!, Preview.Crop, _from, _to, _count);
         IReadOnlyList<double> frames = [];
-        if (!await Work("Looking for the frames where something happens", () => frames = source.PickFrames(from, to, crop, count, false))) return;
+        if (!await Work("Choosing frames", () => frames = source.PickFrames(from, to, crop, count, false))) return;
         await Apply(_shown with { From = from, To = to, Crop = crop, Frames = frames }, "Making the picture");
     }
 
     private async Task ChangeFrames(IReadOnlyList<double> frames, string doing)
     {
         if (_shown is null) return;
-        if (frames.Count == 0) Tell("At least one frame has to stay.");
-        else if (frames.Count > 24) Tell("24 frames is the most. Remove some first.");
+        if (frames.Count == 0) Tell("Keep at least one frame.");
+        else if (frames.Count > 24) Tell("24 frames at most.");
         else await Apply(_shown with { Frames = frames }, doing);
     }
 
@@ -232,12 +232,12 @@ public partial class ReferencePage : UserControl
         }
         Chosen.Text = _picked.Count switch
         {
-            0 => "Click the frames below that show what you mean.",
+            0 => "Choose frames below.",
             1 => "1 frame chosen.",
-            > Comparison.MostFrames => $"{_picked.Count} frames chosen, {Comparison.MostFrames} is the most.",
+            > Comparison.MostFrames => $"{_picked.Count} frames chosen, {Comparison.MostFrames} at most.",
             _ => $"{_picked.Count} frames chosen.",
         };
-        if (!_inMove) Chosen.Text = "Open a move first to use frames in a comment.";
+        if (!_inMove) Chosen.Text = "Open a move to use frames in a comment.";
         Use.IsEnabled = _inMove && _picked.Count is > 0 and <= Comparison.MostFrames && !_busy;
         RemoveFrames.IsEnabled = _picked.Count > 0 && !_busy;
     }
@@ -350,7 +350,7 @@ public partial class ReferencePage : UserControl
         using var bitmap = await clipboard.TryGetBitmapAsync();
         if (bitmap is null)
         {
-            Tell("There is no picture to paste. Copy one first, for example with Windows + Shift + S.");
+            Tell("No picture to paste.");
             return;
         }
         var path = Path.Combine(Path.GetTempPath(), $"questi_{Guid.NewGuid():N}.png");

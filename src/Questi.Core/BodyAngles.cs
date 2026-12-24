@@ -20,7 +20,9 @@ public readonly record struct PartAngles(double Bend, double Side, double Twist)
 
 public sealed class BodyAngles(Rig body)
 {
-    private readonly HashSet<string> _standing = body.Joints.Where(j => j.InverseC1.Position.Y > 0).Select(j => j.Part).ToHashSet();
+    private readonly HashSet<string> _standing = body.Joints.Where(j => j.InverseC1.Position.Y > -0.01f).Select(j => j.Part).ToHashSet();
+
+    public Anatomy Anatomy { get; } = new(body);
 
     public PartAngles Read(string part, Quaternion turn)
     {
@@ -44,5 +46,5 @@ public sealed class BodyAngles(Rig body)
     }
 
     private (int Forward, int Outward) Signs(string part) =>
-        (_standing.Contains(part) ? -1 : 1, Sides.Split(part) is { IsLeft: true } ? -1 : 1);
+        (_standing.Contains(part) ? -1 : 1, Anatomy.IsLeft(part) ? -1 : 1);
 }

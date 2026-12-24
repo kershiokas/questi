@@ -6,7 +6,11 @@ public sealed record Camera(float Yaw, float Pitch, float Distance, Vector3 Targ
 {
     public const float FieldOfView = 35;
 
+    public const float SideYaw = 112;
+
     public static Camera Default { get; } = new(150, 12, 13, new Vector3(0, -0.4f, 0));
+
+    public static float YawFor(Rig body) => body.Members.Count > 0 ? SideYaw : Default.Yaw;
 
     public static Camera Fit(IReadOnlyList<Vector3> points, float yaw, float pitch)
     {

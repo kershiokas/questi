@@ -5,10 +5,21 @@
              Background="{StaticResource Ground}">
   <DockPanel>
     <Border x:Name="Footer" DockPanel.Dock="Bottom" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="28,14" IsVisible="False">
-      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-        <app:AiBar x:Name="AiChoices" Width="380" VerticalAlignment="Center" />
-        <Button x:Name="SendAll" Classes="main" FontSize="16" Padding="24,10" MinWidth="230" HorizontalContentAlignment="Center" VerticalAlignment="Center" />
-      </StackPanel>
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="10">
+          <TextBlock Classes="label" Text="GRAVITY" Margin="0" VerticalAlignment="Center" />
+          <TextBox x:Name="Gravity" Width="90" MaxLength="8" VerticalAlignment="Center" />
+          <StackPanel x:Name="PresetChoice" Orientation="Horizontal" Spacing="10" Margin="10,0,0,0">
+            <TextBlock Classes="label" Text="OBJECTS IN NEW MOVES" Margin="0" VerticalAlignment="Center" />
+            <ComboBox x:Name="Preset" Width="150" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <app:AiBar x:Name="AiChoices" Width="380" VerticalAlignment="Center" />
+          <Button x:Name="SendGoals" FontSize="16" Padding="24,10" HorizontalContentAlignment="Center" VerticalAlignment="Center" IsVisible="False" />
+          <Button x:Name="SendAll" Classes="main" FontSize="16" Padding="24,10" MinWidth="230" HorizontalContentAlignment="Center" VerticalAlignment="Center" />
+        </StackPanel>
+      </DockPanel>
     </Border>
     <ScrollViewer>
       <StackPanel Margin="28,24" Spacing="16">

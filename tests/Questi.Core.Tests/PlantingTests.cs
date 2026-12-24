@@ -16,6 +16,26 @@ public sealed class PlantingTests
     ];
 
     [Fact]
+    public void ALegComesDownBentBeforeItIsPlanted()
+    {
+        KeyPose Pose(double at, double up, double knee) => new(at, Parts: new Dictionary<string, PartPose>
+        {
+            ["LowerTorso"] = new(Move: [0, up, 0]), ["LeftUpperLeg"] = new(knee / 2), ["LeftLowerLeg"] = new(-knee),
+        });
+        var floor = Data.R15.LowestPoint(Data.R15.Solve(new Dictionary<string, Xf>()));
+        var take = new Animation(1, [Pose(0, -0.15, 40), Pose(0.25, 0, 70), Pose(0.5, -0.15, 40), Pose(1, -0.5, 70)], floor, Planted: [new Planted("LeftFoot", 0.5, 1)],
+            Flight: [new Flight(0.1, 0.5, 3)]).Play("T", Data.R15);
+        var angles = new BodyAngles(Data.R15);
+        double Knee(double time) => -angles.Read("LeftLowerLeg", take.Pose(time)["LeftLowerLeg"].Rotation).Bend;
+        for (var time = 0.3; time < 0.6; time += 1 / 60.0)
+        {
+            Assert.InRange(Knee(time), 20, 80);
+            Assert.InRange(Math.Abs(Knee(time + 1 / 60.0) - Knee(time)), 0, 12);
+        }
+        Assert.InRange(take.Missing("LeftFoot", 0.5), 0, 0.02);
+    }
+
+    [Fact]
     public void APlantedFootStaysFlatWhileTheHipsMove()
     {
         var take = Play([new Planted("LeftFoot", 0, 1)]);
@@ -109,7 +129,7 @@ public sealed class PlantingTests
         string Mistake(double? floor, params Planted[] planted) =>
             Assert.Throws<ProjectProblem>(() => new Animation(1, Swaying, floor, Planted: planted).Play("T", Body)).Message;
         Assert.Contains("needs \"floor\"", Mistake(null, new Planted("LeftFoot", 0, 1)));
-        Assert.Contains("works for: LeftFoot, RightFoot", Mistake(Floor, new Planted("LeftHand", 0, 1)));
+        Assert.Contains("works for the ends of limbs: ", Mistake(Floor, new Planted("LeftLowerLeg", 0, 1)));
         Assert.Contains("inside the length", Mistake(Floor, new Planted("LeftFoot", 0.5, 2)));
         Assert.Contains("two numbers", Mistake(Floor, new Planted("LeftFoot", 0, 1, [1])));
         Assert.Contains("planted twice at 0.4", Mistake(Floor, new Planted("LeftFoot", 0, 0.5), new Planted("LeftFoot", 0.4, 1)));

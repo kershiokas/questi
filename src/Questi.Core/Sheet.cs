@@ -10,15 +10,12 @@ public sealed record View(string Name, float Yaw, float Pitch)
 
 public static class Sheet
 {
-    public static Picture Draw(Take take, IReadOnlyList<double> times, IReadOnlyList<View> views, int cell, bool close = false, string? highlight = null)
+    public static Picture Draw(Take take, IReadOnlyList<double> times, IReadOnlyList<View> views, int cell, bool close = false, IReadOnlyList<string>? highlight = null, IReadOnlyList<Trail>? trails = null)
     {
         var worlds = times.Select(take.Place).ToList();
-        var paths = take.Body.Blades.Select(b => take.Times(240)
-            .Where(t => t >= times[0] - 1e-6 && t <= times[^1] + 1e-6)
-            .Select(t => (Time: t, Point: b.TipIn(take.Place(t)))).ToList()).ToList();
         var points = close
             ? worlds.SelectMany(w => take.Body.Outline(w, false)).ToList()
-            : worlds.SelectMany(w => take.Body.Outline(w, true)).Concat(paths.SelectMany(p => p.Select(s => s.Point))).ToList();
+            : worlds.SelectMany(w => take.Body.Outline(w, true)).Concat((trails ?? []).SelectMany(t => t.Dots.Select(d => d.Place))).ToList();
         var sheet = new Picture(times.Count * (cell + Paint.Gap) - Paint.Gap, views.Count * (cell + Paint.LabelHeight + Paint.Gap) - Paint.Gap);
         Array.Fill(sheet.Pixels, Paint.GapColor);
         var renderer = new Renderer();
@@ -28,7 +25,7 @@ public static class Sheet
             var camera = Camera.Fit(points, views[row].Yaw, views[row].Pitch);
             for (var column = 0; column < times.Count; column++)
             {
-                var soFar = paths.Select(p => p.Where(s => s.Time <= times[column] + 1e-6).Select(s => s.Point).ToList()).ToList();
+                var soFar = trails?.Select(t => t with { Dots = t.Dots.Where(d => d.Time <= times[column] + 1e-6).ToList() }).ToList();
                 renderer.Draw(picture, camera, take.Body, worlds[column], take.Floor, soFar, highlight);
                 Paint.Copy(picture, 0, 0, sheet, column * (cell + Paint.Gap), row * (cell + Paint.LabelHeight + Paint.Gap) + Paint.LabelHeight, cell, cell);
             }

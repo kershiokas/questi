@@ -16,11 +16,13 @@ public sealed class Playback
     public double Speed { get; set; } = 1;
     public bool Loop { get; set; } = true;
     public bool Playing { get; private set; }
+    public bool Seamless { get; private set; }
+    public int Rounds { get; private set; }
 
-    public void Restart(double length)
+    public void Restart(Take take)
     {
-        Length = length;
-        Only(0, length);
+        (Length, Seamless) = (take.Length, take.Loops);
+        Only(0, Length);
     }
 
     public void Only(double from, double to)
@@ -28,6 +30,7 @@ public sealed class Playback
         From = from;
         To = to;
         Time = from;
+        Rounds = 0;
         _rest = 0;
     }
 
@@ -53,6 +56,7 @@ public sealed class Playback
     public void Seek(double time)
     {
         Playing = false;
+        Rounds = 0;
         Time = Math.Clamp(time, 0, Length);
     }
 
@@ -66,6 +70,13 @@ public sealed class Playback
     public void Advance(double seconds)
     {
         if (!Playing) return;
+        if (Seamless && Loop && From <= 0 && To >= Length)
+        {
+            var next = Time + seconds * Speed;
+            Rounds += (int)(next / Length);
+            Time = next % Length;
+            return;
+        }
         if (Time < To)
         {
             Time = Math.Min(To, Time + seconds * Speed);

@@ -21,6 +21,20 @@ public sealed record Target(string? Part, double? From, double? To)
 {
     public static Target Everything { get; } = new(null, null, null);
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Parts { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Limb { get; init; }
+
+    [JsonIgnore]
+    public IReadOnlyList<string> AllParts => Parts ?? (Part is null ? [] : [Part]);
+
+    [JsonIgnore]
+    public string? Named => Parts is null ? Part : Limb ?? NameOf(Parts);
+
+    public static string NameOf(IReadOnlyList<string> parts) => parts.Count == 1 ? parts[0] : $"{parts[0]} to {parts[^1]}";
+
     [JsonIgnore]
     public bool IsFrame => From is { } from && To is { } to && to - from < 1e-6;
 
@@ -32,7 +46,7 @@ public sealed record Target(string? Part, double? From, double? To)
             var time = From is not { } from || To is not { } to ? "whole move"
                 : IsFrame ? string.Create(CultureInfo.InvariantCulture, $"at {from:0.000} s")
                 : string.Create(CultureInfo.InvariantCulture, $"{from:0.000} to {to:0.000} s");
-            return Part is null ? time : $"{Part}, {time}";
+            return Named is null ? time : $"{Named}, {time}";
         }
     }
 }

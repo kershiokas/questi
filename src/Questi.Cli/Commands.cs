@@ -27,26 +27,11 @@ public sealed partial class Commands(Library library, Speech speech)
         return path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? path : throw new Mistake("--out must end with .png.");
     }
 
-    private (Take Take, string Body, Move? Move) ChooseTake(Arguments args)
+    private (Take Take, string Body, Move Move) ChooseTake(Arguments args)
     {
-        if (args.Words.Count == 0 && FindProject(args) is { } project)
-        {
-            if (args.Has("while") || args.Has("body") || args.Has("holding"))
-                throw new Mistake("A move in a project has its own body and object. Leave out --while, --body and --holding.");
-            var chosen = NeedMove(project, args);
-            var about = chosen.Description;
-            var kind = about.From is null && chosen.LatestVersion == Move.FirstVersion && !args.Has("draft") ? ", empty pose so far" : "";
-            return (PlayWanted(chosen, args), $"{about.Body}, {HoldingInWords(chosen)}{kind}", chosen);
-        }
-        if (args.Words.Count > 0 && (args.Has("project") || args.Has("move") || args.Has("version") || args.Has("draft")))
-            throw new Mistake("Moves of a project are named with --move, without a name in front.");
-        if (args.Words.Count == 0) throw new Mistake($"Which move? Add --project and --move, or choose from: {string.Join(", ", library.Moves.Select(m => m.Name))}.");
-        var move = Arguments.Pick(library.Moves, m => m.Name, string.Join(' ', args.Words), "move");
-        var scene = args.Text("while") is { } during ? Arguments.Pick(move.Scenes, s => s.Name, during, "scene") : move.Scenes[0];
-        var body = args.Text("body") is { } name ? Arguments.Pick(library.Bodies, b => b.Name, name, "body") : library.Bodies[0];
-        var ways = library.WaysToHold(body);
-        var held = args.Text("holding") is { } thing ? Arguments.Pick(ways, w => w.Name, thing, "object") : ways[0];
-        return (move.Play(scene, held.Body), $"{body.Name}, holding {held.Name.ToLowerInvariant()}", null);
+        if (args.Words.Count > 0) throw new Mistake("Moves are named with --project and --move, without a name in front.");
+        var move = NeedMove(NeedProject(args), args);
+        return (PlayWanted(move, args), $"{move.Description.Body}{string.Concat(move.ReadCharacters().Others.Select(c => $" and {c.Name} ({c.Body})"))}, {ObjectsInWords(move)}{(move.IsEmpty && !args.Has("draft") ? ", empty pose so far" : "")}", move);
     }
 
     private static IReadOnlyList<double> ChooseTimes(Arguments args, Take take, int usual, Comment? comment)
@@ -98,10 +83,9 @@ public sealed partial class Commands(Library library, Speech speech)
             : throw new Mistake($"Which move? Add {args.Say("move")}. The project has: {string.Join(", ", moves.Select(m => Path.GetFileName(m)))}.");
     }
 
-    private static Comment? ChooseComment(Arguments args, Move? move)
+    private static Comment? ChooseComment(Arguments args, Move move)
     {
         if (!args.Has("comment")) return null;
-        if (move is null) throw new Mistake("--comment needs a project.");
         return move.ReadNotes().Find(args.Whole("comment", 0, 1, int.MaxValue));
     }
 
@@ -121,14 +105,26 @@ public sealed partial class Commands(Library library, Speech speech)
     private static string Which(Arguments args, Move move) =>
         args.Has("draft") ? "draft" : $"version {(args.Has("version") ? args.Whole("version", 1, 1, int.MaxValue) : move.LatestVersion)}";
 
-    private static string? DefaultPath(Move? move, Comment? comment) => move is null ? null
-        : Path.Combine(move.Folder, "sheets", comment is null ? "sheet.png" : $"comment_{comment.Id}.png");
+    private static string DefaultPath(Move move, Comment? comment) =>
+        Path.Combine(move.Folder, "sheets", comment is null ? "sheet.png" : $"comment_{comment.Id}.png");
+
+    private void WriteBody(Answer say, Move move)
+    {
+        say.Line("The body, read from its joints:");
+        foreach (var line in new Anatomy(move.BodyWith(library, PlacedObjects.None)).InWords()) say.Indented(line);
+        var points = move.BodyWith(library, move.ReadObjects()).ObjectPoints;
+        if (points.Count > 0) say.Indented($"Points on objects: {string.Join(", ", points.Select(p => $"{p.Name}, held by {p.Part}"))}");
+        foreach (var item in move.BodyWith(library, move.ReadObjects()).Objects)
+            say.Indented($"Object: {item.Name}{(item.Model == item.Name || item.Name.StartsWith($"{item.Model} ") ? "" : $", now a {item.Model}")}, held by {item.Limb}, {(item.Tip is { } tip ? $"its tip is {tip.Length():0.0} from the grip" : $"{item.Size.X:0.0} x {item.Size.Y:0.0} x {item.Size.Z:0.0} large")}{(item.Grips.Count == 0 ? "" : item.Grips.Count == 1 ? ", 1 grip marked on it" : $", {item.Grips.Count} grips marked on it")}");
+        var gravity = move.Project.Gravity;
+        say.Line($"Gravity: {gravity:0.###}. A flight of 0.3 s is {FlightArc.HeightOf(gravity, 0.3):0.0#} high, 0.5 s is {FlightArc.HeightOf(gravity, 0.5):0.0#}, 0.8 s is {FlightArc.HeightOf(gravity, 0.8):0.0#}");
+    }
 
     private static void WriteGoals(Answer say, Project project, Move? move)
     {
         if (project.Description.Goal.Length > 0) say.Line($"Goal of the project: {project.Description.Goal}");
         if (move is { Description.Goal.Length: > 0 }) say.Line($"Goal of the move: {move.Description.Goal}");
-        if (move?.Description.LengthInWords is { } length) say.Line(length);
+        foreach (var wish in move?.WishesInWords() ?? []) say.Line(wish);
     }
 
     private static void WriteTable(Answer say, IReadOnlyList<double> times, List<(string Name, List<string> Cells)> columns)
@@ -139,9 +135,7 @@ public sealed partial class Commands(Library library, Speech speech)
             say.Line($"{times[row]:0.000}" + string.Concat(columns.Select((c, i) => c.Cells[row].PadLeft(widths[i]))));
     }
 
-    private string HoldingInWords(Move move) => move.ReadObjects(library) is { Objects.Count: > 0 } placed ? $"with {placed.InWords}" : library.Objects.Any(o => o.Name == move.Description.Holding) ? "holding nothing" : $"holding {move.Description.Holding.ToLowerInvariant()}";
-
-    private static bool IsEmpty(Move move) => move.Description.From is null && move.LatestVersion == Move.FirstVersion;
+    private static string ObjectsInWords(Move move) => move.ReadObjects() is { Objects.Count: > 0 } placed ? $"with {placed.InWords}" : "no objects";
 
     public static int CountOpen(Move move) => move.ReadNotes().Comments.Count(c => c.State == CommentState.Open);
 

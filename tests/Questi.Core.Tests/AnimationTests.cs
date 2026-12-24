@@ -120,25 +120,21 @@ public sealed class AnimationTests : IDisposable
         Assert.Equal(-0.5f, read.Play("T", Data.R15).Pose(0.7)["LowerTorso"].Position.Z, 3);
     }
 
-    [GameDataFact]
-    public void ImportedMovesBecomeKeyPosesThatLookTheSame()
+    [Fact]
+    public void AnyMotionBecomesKeyPosesThatLookTheSame()
     {
-        foreach (var name in new[] { "right_slash", "left_slash", "rising_slash" })
-        {
-            var move = Data.Move(name);
-            foreach (var scene in move.Scenes)
-            {
-                var original = move.Play(scene, Data.R15);
-                var path = Path.Combine(_folder, "b.json");
-                File.WriteAllText(path, Animation.From(original).Write());
-                var animation = Animation.Read(path);
-                Assert.InRange(animation.Poses.Count, 5, 40);
-                var copy = animation.Play("copy", Data.R15);
-                foreach (var time in original.Times(120))
-                    foreach (var (part, was) in original.Pose(time))
-                        Assert.True(copy.Pose(time).GetValueOrDefault(part, Xf.Identity).DegreesTo(was) < 3, $"{name} {scene.Name} {part} at {time:0.000}");
-            }
-        }
+        var swing = new Animation(0.6,
+        [
+            Arm(0, -40), new KeyPose(0.2, Parts: new Dictionary<string, PartPose> { ["RightUpperArm"] = new(130, 40, 20), ["UpperTorso"] = new(-15, 0, 35), ["LowerTorso"] = new(5, 0, 20, [0.1, -0.2, 0.3]) }),
+            new KeyPose(0.32, Ease: Ease.Accelerate, Parts: new Dictionary<string, PartPose> { ["RightUpperArm"] = new(20, -30, -40), ["UpperTorso"] = new(25, 5, -40) }), Arm(0.6, -40),
+        ]).Play("Swing", Data.R15);
+        var original = swing with { Pose = time => swing.Pose(time * time / 0.6) };
+        var animation = Animation.From(original);
+        Assert.InRange(animation.Poses.Count, 5, 40);
+        var copy = animation.Play("copy", Data.R15);
+        foreach (var time in original.Times(120))
+            foreach (var (part, was) in original.Pose(time))
+                Assert.True(copy.Pose(time).GetValueOrDefault(part, Xf.Identity).DegreesTo(was) < 3, $"{part} at {time:0.000}");
     }
 
     [Fact]
@@ -179,7 +175,7 @@ public sealed class AnimationTests : IDisposable
     }
 
     private Move MakeMove() => Project.Create(Path.Combine(_folder, "p"), new ProjectDescription("P", ""))
-        .AddMove(new MoveDescription("M", "", null, null, "R15 blocks", "Nothing"));
+        .AddMove(new MoveDescription("M", "", null, "R15 blocks"));
 
     private static Take Play(params KeyPose[] poses) => new Animation(1, poses).Play("Test", Data.R15);
 

@@ -27,7 +27,12 @@ public enum AiNewsKind
 
 public sealed record AiNews(AiNewsKind Kind, string Text);
 
-public sealed record AiUsage(long Read, long ReadAgain, long Written);
+public sealed record AiUsage(long Read, long ReadAgain, long Written)
+{
+    public string InWords => $"{Short(Read)} in, {Short(ReadAgain)} cached, {Short(Written)} out";
+
+    private static string Short(long count) => count < 1000 ? $"{count}" : FormattableString.Invariant($"{count / 1000.0:0.#}k");
+}
 
 public sealed record AiPlanUse(double Share, DateTime? Resets, bool CostsExtra);
 

@@ -17,6 +17,7 @@ public sealed partial class Commands
         var animation = move.StartDraft(library, version, args.Has("length") ? args.Number("length", 1) : null);
         say.Line($"{move.Description.Name}, from version {version}: {Describe(animation)}. Change the file, then look at it with --draft. questi animate explains it.");
         WarnAboutManyPoses(say, animation);
+        WriteBody(say, move);
         return say;
     }
 
@@ -25,12 +26,13 @@ public sealed partial class Commands
         var move = NeedMove(NeedProject(args), args);
         if (args.Has("draft")) NeedDraft(move);
         var animation = args.Has("draft") ? move.ReadDraft() : move.ReadAsAnimation(library, args.Has("version") ? args.Whole("version", 1, 1, int.MaxValue) : null);
-        if (args.Has("length")) animation = animation.WithLength(args.Number("length", 1));
+        if (args.Has("length")) animation = animation.WithLength(args.Number("length", 1), move.Project.Gravity);
         animation = animation with { By = null, Changes = null, Saved = null };
         var say = new Answer();
         say.Line($"{move.Description.Name}, {Which(args, move)}: {Describe(animation)}.");
         WarnAboutManyPoses(say, animation);
-        if (move.Description.LengthInWords is { } length) say.Line(length);
+        foreach (var wish in move.WishesInWords()) say.Line(wish);
+        WriteBody(say, move);
         if (move.HasDraft && !args.Has("draft")) say.Line("There is also a draft that was not saved. try_animation replaces it.");
         say.Line();
         say.Line(animation.Write());
@@ -46,7 +48,7 @@ public sealed partial class Commands
         return say;
     }
 
-    private static string Describe(Animation animation) => $"{Count(animation.Poses.Count, "pose")}, {animation.Length:0.000} s";
+    private static string Describe(Animation animation) => $"{Count(animation.Poses.Count, "pose")}, {animation.Length:0.000} s{(animation.Loop ? ", loops" : "")}";
 
     private static void WarnAboutManyPoses(Answer say, Animation animation)
     {
@@ -66,6 +68,85 @@ public sealed partial class Commands
         WriteFindings(say, FindMistakes(move.Play(library, version), move));
         var open = CountOpen(move);
         if (open > 0) say.Line($"{CommentCount(open)} still to answer with {speech.Answers}.");
+        return say;
+    }
+
+    public Answer Export(Arguments args)
+    {
+        if (args.Has("all")) return ExportAll(args);
+        var move = NeedMove(NeedProject(args), args);
+        if (args.Text("out") is { } wanted && !wanted.EndsWith(RobloxAnimation.Ending, StringComparison.OrdinalIgnoreCase)) throw new Mistake($"--out must end with {RobloxAnimation.Ending}.");
+        int? version = args.Has("version") ? args.Whole("version", 1, 1, int.MaxValue) : null;
+        var say = new Answer();
+        var file = move.Export(library, version, args.Has("loop"), args.Text("out") is { } path ? Path.GetFullPath(path) : null, args.Has("in-place"));
+        foreach (var each in file.Others.Prepend(file))
+        {
+            say.Line(each.Path);
+            WriteTravel(say, args, each);
+        }
+        foreach (var place in file.Places) say.Line(place);
+        say.Line($"{move.Description.Name}, {Which(args, move)}, as a Roblox KeyframeSequence{(args.Has("loop") ? " that loops" : "")}. In Studio: Insert from File.");
+        WriteObjects(say, file.Others.Prepend(file).SelectMany(f => f.Joints).ToList(), [move]);
+        return say;
+    }
+
+    private static void WriteObjects(Answer say, IReadOnlyList<string> joints, IReadOnlyList<Move> moves)
+    {
+        if (joints.Count > 0) say.Line("Objects that the animation moves. Any model works, C1 is where it is gripped:");
+        foreach (var joint in joints) say.Indented(joint);
+        if (moves.Sum(m => m.ReadObjects().Objects.Count) > joints.Count) say.Line("Objects that stay in one limb are not part of it. Attach them there.");
+    }
+
+    private static void WriteTravel(Answer say, Arguments args, ExportedFile file)
+    {
+        if (!args.Has("in-place")) return;
+        if (file.Travel is null) say.Line("It does not travel, so there is nothing to take out.");
+        else
+        {
+            say.Line(file.Travel);
+            say.Line("The body stays over its spot. The second file is a ModuleScript with the way along the ground: travel.at(time) and travel.distance, from where the root starts.");
+        }
+    }
+
+    public Answer Import(Arguments args)
+    {
+        if (args.Words.Count != 1) throw new Mistake("Which file? Write: questi import animation.rbxmx");
+        var project = NeedProject(args);
+        var file = Path.GetFullPath(args.Words[0]);
+        var clips = RobloxClip.Read(file);
+        if (args.Has("name") && clips.Count > 1) throw new Mistake($"{args.Say("name")} is for one animation, the file has {clips.Count}.");
+        var wanted = args.Text("body") is { } body ? Arguments.Pick(library.Bodies, b => b.Name, body, "body") : project.LastBody(library);
+        var chosen = clips.Select(c => (Clip: c, Body: library.BodyFor(c, wanted))).ToList();
+        if (args.Has("body") && chosen.FirstOrDefault(c => c.Body != wanted) is { Clip: { } foreign }) throw new Mistake($"{foreign.Name} does not fit {wanted!.Name}.");
+        var say = new Answer();
+        foreach (var (clip, on) in chosen)
+        {
+            var move = project.Import(library, clip, on, file, args.Text("name")?.Trim(), args.Text("goal")?.Trim() ?? "");
+            say.Line($"{move.Description.Name} was imported, {clip.Length:0.000} s, {on.Name}, {speech.NameFor(move)}");
+            if (clip.LeftOutOn(on) is { Length: > 0 } left) say.Indented(left);
+        }
+        return say;
+    }
+
+    private Answer ExportAll(Arguments args)
+    {
+        if (args.Has("move") || args.Has("version") || args.Has("out")) throw new Mistake("--all exports the newest version of every move. Leave out --move, --version and --out.");
+        var project = NeedProject(args);
+        var (empty, ready) = (project.ReadMoves().Where(m => m.IsEmpty).ToList(), project.ReadMoves().Where(m => !m.IsEmpty).ToList());
+        if (ready.Count == 0) throw new Mistake($"{project.Description.Name} has only empty poses, nothing to export.");
+        var say = new Answer();
+        var joints = new List<string>();
+        foreach (var file in project.ExportToRoblox(library, ready, args.Has("loop"), args.Has("in-place")))
+        {
+            say.Line(file.Path);
+            WriteTravel(say, args, file);
+            joints.AddRange(file.Joints.Except(joints).ToList());
+            foreach (var place in file.Places) say.Line(place);
+            say.Line($"{Count(file.Moves.Count, "move")} for {file.Body}: {string.Join(", ", file.Moves.Select(m => $"{m.Description.Name} version {m.LatestVersion}"))}.");
+        }
+        say.Line("Roblox KeyframeSequences. In Studio: right click the rig, Insert from File.");
+        if (empty.Count > 0) say.Line($"Left out, empty pose so far: {string.Join(", ", empty.Select(m => m.Description.Name))}.");
+        WriteObjects(say, joints, ready);
         return say;
     }
 
@@ -98,15 +179,28 @@ public sealed partial class Commands
         var project = NeedProject(args);
         var moves = project.ReadMoves();
         if (args.Has("json"))
-            return new Answer { Data = moves.Select(m => new { m.Description.Name, m.Description.Goal, m.Folder, version = m.LatestVersion, empty = IsEmpty(m), open = CountOpen(m) }) };
+            return new Answer { Data = moves.Select(m => new { m.Description.Name, m.Description.Goal, m.Folder, version = m.LatestVersion, empty = m.IsEmpty, open = CountOpen(m) }) };
         var say = new Answer();
         say.Line($"{project.Description.Name}: {Count(moves.Count, "move")}");
         WriteGoals(say, project, null);
         foreach (var move in moves)
         {
-            say.Line($"{move.Description.Name}, {CommentCount(CountOpen(move))}" + (IsEmpty(move) ? ", empty pose so far" : $", version {move.LatestVersion}") + $", {speech.NameFor(move)}");
+            say.Line($"{move.Description.Name}, {CommentCount(CountOpen(move))}" + (move.IsEmpty ? ", empty pose so far" : $", version {move.LatestVersion}") + $", {speech.NameFor(move)}");
             if (move.Description.Goal.Length > 0) say.Indented(move.Description.Goal);
+            if (move.ReadLayering() is { IsUsual: false } layering) say.Indented($"Layers: {layering.InWords}{(layering.ByAi ? "" : ", set by the user")}");
         }
+        return say;
+    }
+
+    public Answer SetLayer(Arguments args)
+    {
+        var move = NeedMove(NeedProject(args), args);
+        var body = move.BodyWith(library, PlacedObjects.None);
+        var over = args.Text("over") is { } wanted ? Path.GetFileName(Arguments.Pick(move.MovesBelow(library), m => Path.GetFileName(m.Folder), wanted, "move").Folder) : null;
+        var changed = move.ChangeLayering(library, _ => new Layering(
+            Layering.Chosen(body, args.List("parts") ?? [], args.List("without") ?? []), args.Whole("layer", Layering.Usual, Layering.Lowest, Layering.Highest), over), true);
+        var say = new Answer();
+        say.Line($"{move.Description.Name}: {changed.InWords}. The user can change it.");
         return say;
     }
 
@@ -117,13 +211,11 @@ public sealed partial class Commands
         var last = project.ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description;
         var body = args.Text("body") is null && last is not null && library.Bodies.FirstOrDefault(b => b.Name == last.Body) is { } same ? same
             : args.Text("body") is { } name ? Arguments.Pick(library.Bodies, b => b.Name, name, "body") : library.Bodies[0];
-        var ways = library.WaysToHold(body);
-        var held = args.Text("holding") is { } thing ? Arguments.Pick(ways, w => w.Name, thing, "object").Name
-            : ways.Any(w => w.Name == last?.Holding) ? last!.Holding : ways[0].Name;
-        var move = project.AddMove(new MoveDescription(
-            string.Join(' ', args.Words).Trim(), args.Text("goal")?.Trim() ?? "", null, null, body.Name, held, args.Number("length", 1), !args.Has("length")));
+        var move = project.AddMove(library, new MoveDescription(
+            string.Join(' ', args.Words).Trim(), args.Text("goal")?.Trim() ?? "", null, body.Name, args.Number("length", 1), !args.Has("length")));
         var say = new Answer();
-        say.Line($"{move.Description.Name} was added, {(args.Has("length") ? $"{move.Description.Length:0.000} s" : "length still open")}, {body.Name}, holding {held.ToLowerInvariant()}. It shows an empty pose.");
+        say.Line($"{move.Description.Name} was added, {(args.Has("length") ? $"{move.Description.Length:0.000} s" : "length still open")}, {body.Name}. It shows an empty pose.");
+        if (move.ReadObjects() is { Objects.Count: > 0 } placed) say.Line($"It starts with {placed.InWords}.");
         say.Line(move.Folder);
         return say;
     }
@@ -152,13 +244,13 @@ public sealed partial class Commands
                         m.Move.Description.Name, m.Move.Description.Goal, m.Move.Folder,
                         comments = m.Shown.Select(c => new
                         {
-                            c.Id, c.Version, c.Round, state = c.State.ToString().ToLowerInvariant(), c.Target.Part, c.Target.From, c.Target.To, c.Text,
+                            c.Id, c.Version, c.Round, state = c.State.ToString().ToLowerInvariant(), c.Target.Part, c.Target.Parts, c.Target.From, c.Target.To, c.Text,
                             drawn = c.Drawing?.Words, picture = c.Drawing is null ? null : m.Move.PictureOf(c, m.Move.Play(library, c.Version)),
                             copy = c.Likeness is null ? null : m.Move.LikenessInWords(c, m.Move.Play(library, c.Version)),
                             comparison = c.Likeness is null ? null : m.Move.ComparisonOf(c, m.Move.Play(library, c.Version)),
                             replies = c.Replies.Select(r => new { r.By, r.Text }),
                         }),
-                        good = m.Notes.Good.Select(g => new { g.Id, g.Version, g.Target.Part, g.Target.From, g.Target.To, g.Text }),
+                        good = m.Notes.Good.Select(g => new { g.Id, g.Version, g.Target.Part, g.Target.Parts, g.Target.From, g.Target.To, g.Text }),
                     }),
                 },
             };
@@ -171,10 +263,10 @@ public sealed partial class Commands
         foreach (var (move, notes, shown, _) in all.Where(m => m.Shown.Count > 0))
         {
             say.Line();
-            say.Line($"== {move.Description.Name}, version {move.LatestVersion}{(IsEmpty(move) ? ", empty pose so far" : "")} ==");
+            say.Line($"== {move.Description.Name}, version {move.LatestVersion}{(move.IsEmpty ? ", empty pose so far" : "")} ==");
             if (move.Description.Goal.Length > 0) say.Line($"Goal of the move: {move.Description.Goal}");
-            if (move.Description.LengthInWords is { } length) say.Line(length);
-            if (move.ReadObjects(library) is { Objects.Count: > 0 } placed) say.Line($"Objects: {placed.InWords}. The user placed them, they follow their limb.");
+            foreach (var wish in move.WishesInWords()) say.Line(wish);
+            if (move.ReadObjects() is { Objects.Count: > 0 } placed) say.Line($"Objects: {placed.InWords}. The user placed them, they follow their limb unless \"objects\" says otherwise.");
             foreach (var comment in shown) WriteComment(say, move, comment, move.Play(library, comment.Version));
             if (notes.Good.Count > 0)
             {
@@ -189,7 +281,7 @@ public sealed partial class Commands
 
     private void WriteComment(Answer say, Move move, Comment comment, Take take)
     {
-        say.Line($"Comment {comment.Id}, {comment.State.ToString().ToLowerInvariant()}, version {comment.Version}: {comment.Target.InWords}");
+        say.Line($"Comment {comment.Id}, {comment.State.ToString().ToLowerInvariant()}, version {comment.Version}: {comment.Target.InWords}{(comment.Target is { Limb: not null, Parts: { } parts } ? $". The parts are {string.Join(", ", parts)}" : "")}");
         if (comment.Text.Length > 0) say.Indented(comment.Text);
         if (comment.Drawing is { } drawing)
         {

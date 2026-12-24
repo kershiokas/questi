@@ -120,7 +120,7 @@ public class DrawingTests
         var folder = Path.Combine(Path.GetTempPath(), "questi_test_" + Guid.NewGuid().ToString("N"));
         try
         {
-            var project = Project.Create(folder, new ProjectDescription("D", "")).AddMove(new MoveDescription("M", "", "Right slash", "Standing", "R15 blocks", "Sword"));
+            var project = Project.Create(folder, new ProjectDescription("D", "")).AddMove(new MoveDescription("M", "", null, "R15 blocks"));
             var drawing = Read(Sketch(Front, Arrow(Front, Hand, Hand + Vector3.UnitY)));
             project.ChangeNotes(n => n.Add(new Target("RightHand", 0, 0), "", 1, drawing));
             var comment = Project.Open(folder).ReadMoves()[0].ReadNotes().Comments.Single();
@@ -140,7 +140,7 @@ public class DrawingTests
         var folder = Path.Combine(Path.GetTempPath(), "questi_test_" + Guid.NewGuid().ToString("N"));
         try
         {
-            var project = Project.Create(folder, new ProjectDescription("D", "")).AddMove(new MoveDescription("M", "", "Right slash", "Standing", "R15 blocks", "Sword"));
+            var project = Project.Create(folder, new ProjectDescription("D", "")).AddMove(new MoveDescription("M", "", null, "R15 blocks"));
             File.WriteAllText(Path.Combine(project.Folder, "comments.json"), """
                 {"nextId":2,"comments":[{"id":1,"version":1,"target":{"part":null,"from":null,"to":null},"text":"Old","state":"open","replies":[],"at":"2026-12-23T00:00:00Z"}],"good":[]}
                 """);

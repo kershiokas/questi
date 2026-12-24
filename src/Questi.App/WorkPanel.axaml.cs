@@ -82,21 +82,19 @@ public partial class WorkPanel : UserControl
         Now.Text = result.End switch
         {
             AiEnd.Done => string.Join("  ", new[] { "Done.", Used(result) }.Where(t => t.Length > 0)),
-            AiEnd.Stopped => "Stopped. Versions it saved stay, and comments it did not answer stay open.",
-            _ => $"It ended with a problem. {result.Problem}",
+            AiEnd.Stopped => "Stopped.",
+            _ => $"Failed. {result.Problem}",
         };
     }
 
     private static string Used(AiResult result)
     {
         var said = new List<string>();
-        if (result.Usage is { } usage) said.Add($"{Short(usage.Read)} tokens read, {Short(usage.ReadAgain)} read again at a low price, {Short(usage.Written)} written.");
+        if (result.Usage is { } usage) said.Add($"Tokens: {usage.InWords}.");
         if (result.PlanUse is { } plan)
-            said.Add($"{plan.Share * 100:0}% of your 5 hour limit is used" + (plan.Resets is { } at ? $", it starts over at {at.ToLocalTime():HH:mm}." : ".") + (plan.CostsExtra ? " You are now paying extra." : ""));
+            said.Add($"5 hour limit: {plan.Share * 100:0}%" + (plan.Resets is { } at ? $", resets {at.ToLocalTime():HH:mm}." : ".") + (plan.CostsExtra ? " Using extra credits." : ""));
         return string.Join("  ", said);
     }
-
-    private static string Short(long count) => count < 1000 ? $"{count}" : $"{count / 1000.0:0.#}k";
 
     private static string InWords(TimeSpan time) => $"{(int)time.TotalMinutes}:{time.Seconds:00}";
 

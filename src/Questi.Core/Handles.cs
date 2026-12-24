@@ -32,10 +32,10 @@ public static class Handles
             .Select(t => place.Position + (a * MathF.Cos(t) + b * MathF.Sin(t)) * ring).ToList();
     }
 
-    public static Handle? Find(Camera camera, Xf place, Vector2 mouse, float reach)
+    public static Handle? Find(Camera camera, Xf place, Vector2 mouse, float reach, IReadOnlyList<Handle>? among = null)
     {
         Handle? found = null;
-        foreach (var handle in All)
+        foreach (var handle in among ?? All)
         {
             var points = Shape(camera, place, handle).Select(p => DrawingReader.Project(camera, p)).ToList();
             for (var i = 1; i < points.Count; i++)

@@ -21,7 +21,8 @@ public partial class CommentPanel : UserControl
 
     private Notes _notes = Notes.Empty;
     private Moment _moment = Moment.Whole;
-    private string? _part;
+    private PartChoice _parts = PartChoice.None;
+    private Anatomy? _anatomy;
     private double _time;
     private (double From, double To)? _mark;
     private int? _answering;
@@ -35,7 +36,8 @@ public partial class CommentPanel : UserControl
     public CommentPanel()
     {
         InitializeComponent();
-        ClearPart.Click += (_, _) => PartChanged?.Invoke(null);
+        ClearPart.Click += (_, _) => PartChanged?.Invoke(PartChoice.None);
+        WholeLimb.Click += (_, _) => PartChanged?.Invoke(_parts with { WholeLimbs = !_parts.WholeLimbs });
         WholeMove.Click += (_, _) => Choose(Moment.Whole);
         ThisFrame.Click += (_, _) => Choose(Moment.Frame);
         ThisStretch.Click += (_, _) => Choose(Moment.Stretch);
@@ -75,7 +77,7 @@ public partial class CommentPanel : UserControl
     public event Action<int, bool>? ClosedChanged;
     public event Action<int>? Unmarked;
     public event Action<int>? Clicked;
-    public event Action<string?>? PartChanged;
+    public event Action<PartChoice>? PartChanged;
     public event Action? ReferenceWanted;
     public event Action? ReferenceDropped;
     public event Action<int>? BothWanted;
@@ -90,24 +92,27 @@ public partial class CommentPanel : UserControl
 
     public bool HasWords => !string.IsNullOrWhiteSpace(Words.Text);
 
-    private Target CurrentTarget => _drawing is { } drawing ? new Target(_part, drawing.Time, drawing.Time) : _moment switch
+    private Target CurrentTarget => _anatomy is null ? MomentTarget : _parts.On(MomentTarget, _anatomy);
+
+    private Target MomentTarget => _drawing is { } drawing ? new Target(null, drawing.Time, drawing.Time) : _moment switch
     {
-        Moment.Frame => new Target(_part, _time, _time),
-        Moment.Stretch when _mark is { } mark => new Target(_part, mark.From, mark.To),
-        _ => new Target(_part, null, null),
+        Moment.Frame => new Target(null, _time, _time),
+        Moment.Stretch when _mark is { } mark => new Target(null, mark.From, mark.To),
+        _ => new Target(null, null, null),
     };
 
     public void Start()
     {
         Words.Text = "";
-        (_part, _mark, _moment, _showClosed) = (null, null, Moment.Whole, false);
+        (_parts, _anatomy) = (PartChoice.None, null);
+        (_mark, _moment, _showClosed) = (null, Moment.Whole, false);
         StopAnswering();
         Complain(null);
     }
 
-    public void SetPart(string? part)
+    public void SetParts(PartChoice parts, Anatomy anatomy)
     {
-        _part = part;
+        (_parts, _anatomy) = (parts, anatomy);
         ShowTarget();
     }
 
@@ -178,7 +183,7 @@ public partial class CommentPanel : UserControl
 
     private void Choose(Moment moment)
     {
-        if (moment == Moment.Stretch && _mark is null) Complain("Drag in the lane under the playback bar to mark a stretch first.");
+        if (moment == Moment.Stretch && _mark is null) Complain("Mark a stretch under the playback bar first.");
         else
         {
             Complain(null);
@@ -196,20 +201,23 @@ public partial class CommentPanel : UserControl
     private void ShowTarget()
     {
         PlaceAgain();
-        PartName.Text = _part ?? (_drawing is null ? "Whole body" : "Body part you draw on");
+        PartName.Text = CurrentTarget.Named ?? (_drawing is null ? "Whole body" : "Body part you draw on");
         Moments.IsVisible = _drawing is null;
         MarkGood.IsVisible = _drawing is null && _reference is null && _answering is null;
         LikeForm.IsVisible = _reference is not null && _answering is null;
         AddReference.IsVisible = _reference is null && _answering is null;
-        ClearPart.IsVisible = _part is not null;
+        PartButtons.IsVisible = _parts.Clicked.Count > 0;
+        WholeLimb.IsVisible = _anatomy is not null && _parts.HasMore(_anatomy);
+        WholeLimb.Content = _parts.Clicked.Count > 1 ? "WHOLE LIMBS" : "WHOLE LIMB";
+        WholeLimb.Classes.Set("chosen", _parts.WholeLimbs);
         PendingChanged?.Invoke();
         WholeMove.Classes.Set("chosen", _moment == Moment.Whole);
         ThisFrame.Classes.Set("chosen", _moment == Moment.Frame);
         ThisStretch.Classes.Set("chosen", _moment == Moment.Stretch);
-        var target = CurrentTarget with { Part = null };
+        var target = CurrentTarget with { Part = null, Parts = null, Limb = null };
         if (_drawing is { } drawing)
         {
-            When.Text = $"Your drawing {target.InWords}, {drawing.Angles} {(drawing.Angles == 1 ? "angle" : "angles")}. Words are optional.";
+            When.Text = $"Your drawing {target.InWords}, {drawing.Angles} {(drawing.Angles == 1 ? "angle" : "angles")}.";
             return;
         }
         When.Text = target.From is null ? "From start to end" : char.ToUpper(target.InWords[0], CultureInfo.InvariantCulture) + target.InWords[1..];
@@ -297,7 +305,7 @@ public partial class CommentPanel : UserControl
         if (comment.Text.Length > 0) inside.Children.Add(Line(comment.Text, Brushes.White, 14));
         if (comment.Drawing is { } drawing)
         {
-            inside.Children.Add(Line("What the AI reads from your drawing", Quiet, 12));
+            inside.Children.Add(Line("Drawing", Quiet, 12));
             inside.Children.Add(Line(string.Join("\n", drawing.Words), Brushes.White, 13));
         }
         if (comment.Likeness is not null)

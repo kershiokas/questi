@@ -18,11 +18,14 @@
         <TextBlock x:Name="MoveTitle" FontSize="16" Foreground="{StaticResource Quiet}" VerticalAlignment="Center" Margin="20,2,0,0" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,16,0">
+        <Button x:Name="ToPresets" Content="PRESETS" />
         <Button x:Name="ToProjects" Content="ALL PROJECTS" />
         <Button x:Name="ToMoves" Content="ALL MOVES" />
         <Button x:Name="ShowReferences" Content="REFERENCES" />
+        <Button x:Name="ExportMove" Content="EXPORT" />
         <Button x:Name="ImportMoves" Content="IMPORT MOVES" />
         <Button x:Name="NewMove" Classes="main" Content="NEW MOVE" />
+        <Button x:Name="NewPreset" Classes="main" Content="NEW PRESET" />
         <Button x:Name="OpenFolder" Content="OPEN FOLDER" />
         <Button x:Name="NewProject" Classes="main" Content="NEW PROJECT" />
       </StackPanel>
@@ -31,7 +34,30 @@
     <app:WorkPanel x:Name="Work" IsVisible="False" />
     </StackPanel>
 
-    <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+    <Border x:Name="DraftSide" Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" IsVisible="False">
+      <ScrollViewer>
+        <StackPanel Margin="16,20" Spacing="20">
+          <StackPanel>
+            <TextBlock Classes="heading" Text="NAME" />
+            <TextBox x:Name="DraftName" MaxLength="40" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="heading" Text="BODIES" />
+            <StackPanel x:Name="DraftBodies" Spacing="4" />
+          </StackPanel>
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="DraftProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button x:Name="DraftSave" Classes="main" Content="SAVE" />
+              <Button x:Name="DraftReset" Content="RESET" />
+            </StackPanel>
+            <Button x:Name="DraftDelete" Content="DELETE" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <Border x:Name="MoveSide" Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
       <ScrollViewer>
         <StackPanel Margin="16,20" Spacing="20">
           <StackPanel>
@@ -56,6 +82,8 @@
             <TextBlock x:Name="InMove" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel>
+            <TextBlock Classes="heading" Text="LAYER" />
+            <TextBlock x:Name="InLayer" TextWrapping="Wrap" />
             <TextBlock Classes="heading" Text="SAVED IN" />
             <SelectableTextBlock x:Name="SavedIn" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Quiet}" />
           </StackPanel>
@@ -67,9 +95,13 @@
       <app:Viewport x:Name="View" />
       <StackPanel x:Name="ViewButtons" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16,16,16,12" />
       <StackPanel x:Name="DrawBar" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16" Spacing="4" IsVisible="False">
-        <StackPanel Orientation="Horizontal" Spacing="4">
+        <StackPanel x:Name="ToolRow" Orientation="Horizontal" Spacing="4">
           <Button x:Name="DrawButton" Content="DRAW" />
           <Button x:Name="ObjectsButton" Content="OBJECTS" />
+          <Button x:Name="CharactersButton" Content="CHARACTERS" />
+          <Button x:Name="TuneButton" Content="ADJUST" />
+          <Button x:Name="SetupButton" Content="SETUP" />
+          <Button x:Name="LayersButton" Content="LAYERS" />
           <StackPanel x:Name="ToolButtons" Orientation="Horizontal" Spacing="4" IsVisible="False" />
         </StackPanel>
         <StackPanel x:Name="SketchBar" Orientation="Horizontal" Spacing="4" IsVisible="False">
@@ -77,22 +109,133 @@
           <Button x:Name="UndoStroke" Content="UNDO" />
           <Button x:Name="ClearDrawing" Content="CLEAR" />
         </StackPanel>
-        <Border x:Name="ObjectBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10" Width="250" HorizontalAlignment="Left" IsVisible="False">
-          <StackPanel Spacing="10">
+        <Border x:Name="ObjectBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10,10,0,10" Width="250" HorizontalAlignment="Left" IsVisible="False">
+          <ScrollViewer>
+          <StackPanel Spacing="10" Margin="0,0,10,0">
             <StackPanel x:Name="ObjectList" Spacing="4" />
             <StackPanel x:Name="ObjectTools" Spacing="4">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                 <TextBlock x:Name="ObjectSizeText" Width="68" FontSize="12" VerticalAlignment="Center" />
                 <Slider x:Name="ObjectSize" Grid.Column="1" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.25" />
               </Grid>
-              <StackPanel Orientation="Horizontal" Spacing="4">
+              <WrapPanel ItemSpacing="4" LineSpacing="4">
+                <Button x:Name="ObjectTip" Classes="small" Background="{StaticResource Raised}" />
+                <Button x:Name="SwapObject" Classes="small" Background="{StaticResource Raised}" Content="SWAP" />
                 <Button x:Name="OtherLimb" Classes="small" Background="{StaticResource Raised}" Content="OTHER LIMB" />
                 <Button x:Name="ResetObject" Classes="small" Background="{StaticResource Raised}" Content="RESET" />
                 <Button x:Name="RemoveObject" Classes="small" Background="{StaticResource Raised}" Content="REMOVE" />
+              </WrapPanel>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock x:Name="ObjectChoicesTitle" Classes="heading" />
+              <WrapPanel x:Name="ObjectChoices" ItemSpacing="4" LineSpacing="4" />
+            </StackPanel>
+            <Button x:Name="ImportObject" Classes="small" Background="{StaticResource Raised}" Content="FROM A FILE" />
+            <StackPanel x:Name="PresetPanel" Spacing="4">
+              <TextBlock Classes="heading" Text="PRESETS" Margin="0" />
+              <ScrollViewer MaxHeight="110">
+                <WrapPanel x:Name="PresetChoices" ItemSpacing="4" LineSpacing="4" />
+              </ScrollViewer>
+              <TextBox x:Name="PresetName" PlaceholderText="Name" MaxLength="40" />
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button x:Name="PresetSave" Classes="small" Background="{StaticResource Raised}" />
+                <Button x:Name="PresetDelete" Classes="small" Background="{StaticResource Raised}" />
               </StackPanel>
             </StackPanel>
-            <WrapPanel x:Name="ObjectChoices" ItemSpacing="4" LineSpacing="4" />
-            <TextBlock x:Name="NoObjects" Text="There are no objects in the objects folder." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Quiet}" />
+          </StackPanel>
+          </ScrollViewer>
+        </Border>
+        <Border x:Name="CharacterBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12" Width="250" HorizontalAlignment="Left" IsVisible="False">
+          <StackPanel Spacing="10">
+            <StackPanel x:Name="CharacterList" Spacing="4" />
+            <StackPanel x:Name="CharacterTools" Orientation="Horizontal" Spacing="4">
+              <Button x:Name="CharacterReset" Classes="small" Background="{StaticResource Raised}" Content="RESET" />
+              <Button x:Name="CharacterRemove" Classes="small" Background="{StaticResource Raised}" Content="REMOVE" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Classes="heading" Text="NAME" />
+              <TextBox x:Name="CharacterName" MaxLength="24" />
+            </StackPanel>
+            <WrapPanel x:Name="CharacterBodies" ItemSpacing="4" LineSpacing="4" />
+            <TextBlock x:Name="CharacterProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
+          </StackPanel>
+        </Border>
+        <Border x:Name="SetupBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12" Width="250" HorizontalAlignment="Left" IsVisible="False">
+          <StackPanel Spacing="14">
+            <StackPanel>
+              <TextBlock Classes="heading" Text="LIMB" />
+              <TextBlock x:Name="LimbTitle" TextWrapping="Wrap" />
+              <StackPanel x:Name="LimbForm" Margin="0,8,0,0">
+                <TextBlock x:Name="LimbSides" Classes="label" />
+                <TextBox x:Name="LimbName" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Classes="heading" Text="POINTS" />
+              <ScrollViewer MaxHeight="130">
+                <StackPanel x:Name="PointList" Spacing="4" />
+              </ScrollViewer>
+              <Button x:Name="AddPoint" Content="ADD POINT" Margin="0,4,0,0" />
+              <StackPanel x:Name="PointForm" Margin="0,8,0,0" Spacing="4">
+                <TextBox x:Name="PointName" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <Button x:Name="PointSides" Classes="small" Background="{StaticResource Raised}" Content="BOTH SIDES" />
+                  <Button x:Name="PointGrip" Classes="small" Background="{StaticResource Raised}" Content="GRIP" />
+                  <Button x:Name="RemovePoint" Classes="small" Background="{StaticResource Raised}" Content="REMOVE" />
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+            <TextBlock x:Name="SetupProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button x:Name="SetupSave" Classes="main" Content="SAVE" />
+              <Button x:Name="SetupReset" Content="RESET" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border x:Name="LayerBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12" Width="250" HorizontalAlignment="Left" IsVisible="False">
+          <StackPanel Spacing="14">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="heading" Text="USES" Margin="0" />
+              <TextBlock x:Name="LayerParts" TextWrapping="Wrap" />
+              <Button x:Name="LayerWhole" Classes="small" Background="{StaticResource Raised}" Content="WHOLE BODY" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock x:Name="LayerText" FontSize="12" />
+              <Slider x:Name="LayerNumber" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Classes="heading" Text="SHOWN OVER" Margin="0" />
+              <ComboBox x:Name="LayerOver" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock x:Name="LayerSetBy" FontSize="12" Foreground="{StaticResource Quiet}" />
+              <Button x:Name="LayerByAi" Classes="small" Background="{StaticResource Raised}" Content="LET THE AI CHOOSE" />
+            </StackPanel>
+            <TextBlock x:Name="LayerProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
+          </StackPanel>
+        </Border>
+        <Border x:Name="TuneBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12" Width="250" HorizontalAlignment="Left" IsVisible="False">
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="TuneWhere" />
+            <StackPanel>
+              <TextBlock x:Name="TuneSpeedText" FontSize="12" />
+              <Slider x:Name="TuneSpeed" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.25" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock x:Name="TuneHoldText" FontSize="12" />
+              <Slider x:Name="TuneHold" Minimum="0" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.25" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock x:Name="TuneStrengthText" FontSize="12" />
+              <TextBlock x:Name="TunePart" FontSize="12" Foreground="{StaticResource Quiet}" />
+              <Slider x:Name="TuneStrength" Minimum="0" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.25" />
+            </StackPanel>
+            <Button x:Name="TuneLoop" />
+            <TextBlock x:Name="TuneProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button x:Name="TuneSave" Classes="main" Content="SAVE" />
+              <Button x:Name="TuneReset" Content="RESET" />
+            </StackPanel>
           </StackPanel>
         </Border>
       </StackPanel>
@@ -105,7 +248,7 @@
       <app:CommentPanel x:Name="Comments" />
     </Border>
 
-    <Border Grid.Row="2" Grid.ColumnSpan="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+    <Border x:Name="PlayBar" Grid.Row="2" Grid.ColumnSpan="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
       <StackPanel Margin="0,12,0,8" Spacing="10">
         <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,0">
           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -143,20 +286,23 @@
             <StackPanel Spacing="14" Margin="0,0,12,0">
               <StackPanel x:Name="ImportChoices" Spacing="14">
                 <StackPanel>
-                  <TextBlock Classes="label" Text="Which moves, one or more" />
-                  <WrapPanel x:Name="MoveButtons" ItemSpacing="4" LineSpacing="4" />
+                  <TextBlock Classes="label" Text="File" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock x:Name="ImportSource" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <Button x:Name="ImportOther" Grid.Column="1" Content="CHANGE" VerticalAlignment="Center" />
+                  </Grid>
                 </StackPanel>
                 <StackPanel>
-                  <TextBlock Classes="label" Text="Played while" />
-                  <WrapPanel x:Name="SceneButtons" ItemSpacing="4" LineSpacing="4" />
+                  <TextBlock Classes="label" Text="Which moves, one or more" />
+                  <WrapPanel x:Name="MoveButtons" ItemSpacing="4" LineSpacing="4" />
                 </StackPanel>
               </StackPanel>
               <StackPanel x:Name="NameChoice">
                 <TextBlock Classes="label" Text="Name" />
                 <TextBox x:Name="NewName" />
               </StackPanel>
-              <StackPanel>
-                <TextBlock Classes="label" Text="Goal, what the AI should aim for" />
+              <StackPanel x:Name="GoalChoice">
+                <TextBlock Classes="label" Text="Goal" />
                 <TextBox x:Name="NewGoal" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="160" />
               </StackPanel>
               <StackPanel x:Name="BodyChoice">
@@ -164,7 +310,7 @@
                 <WrapPanel x:Name="BodyButtons" ItemSpacing="4" LineSpacing="4" />
               </StackPanel>
               <StackPanel x:Name="LengthChoice">
-                <TextBlock Classes="label" Text="Length in seconds. AUTO lets the AI decide" />
+                <TextBlock Classes="label" Text="Length in seconds" />
                 <TextBox x:Name="NewLength" PlaceholderText="AUTO" Width="110" HorizontalAlignment="Left" />
               </StackPanel>
               <StackPanel x:Name="PlaceChoice">
@@ -184,13 +330,46 @@
           <Button x:Name="TellClose" Content="CLOSE" HorizontalAlignment="Right" />
         </StackPanel>
       </Border>
+      <Border x:Name="AskDialog" Classes="dialog" IsVisible="False">
+        <StackPanel Spacing="16">
+          <TextBlock x:Name="AskText" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+            <Button x:Name="AskNo" Content="CANCEL" />
+            <Button x:Name="AskYes" Classes="main" Content="DELETE" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border x:Name="ExportDialog" Classes="dialog" Width="600" IsVisible="False">
+        <StackPanel Spacing="16">
+          <TextBlock x:Name="ExportTitle" FontSize="20" TextWrapping="Wrap" />
+          <StackPanel x:Name="ExportChoices" Spacing="8">
+            <ScrollViewer MaxHeight="360">
+              <WrapPanel x:Name="ExportButtons" ItemSpacing="4" LineSpacing="4" />
+            </ScrollViewer>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button x:Name="ExportEvery" Classes="small" Content="ALL" />
+              <Button x:Name="ExportNone" Classes="small" Content="NONE" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel x:Name="TravelButtons" Orientation="Horizontal" Spacing="4">
+            <Button x:Name="WithTravel" Content="WITH TRAVEL" />
+            <Button x:Name="InPlace" Content="IN PLACE" />
+          </StackPanel>
+          <TextBlock x:Name="ExportText" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+            <Button x:Name="ExportClose" Content="CLOSE" />
+            <Button x:Name="ExportNow" Classes="main" Content="EXPORT" />
+            <Button x:Name="ExportShow" Classes="main" Content="SHOW FILE" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
       <Border x:Name="CloseDialog" Classes="dialog" IsVisible="False">
         <StackPanel Spacing="16">
-          <TextBlock TextWrapping="Wrap" Text="The AI is still working. Questi can close its window now and end when the AI is done. New versions are saved." />
+          <TextBlock TextWrapping="Wrap" Text="The AI is still working. Finish in the background?" />
           <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-            <Button x:Name="CloseStay" Content="STAY" />
-            <Button x:Name="CloseStop" Content="STOP THE AI" />
-            <Button x:Name="CloseLater" Classes="main" Content="LET IT FINISH" />
+            <Button x:Name="CloseStay" Content="CANCEL" />
+            <Button x:Name="CloseStop" Content="STOP" />
+            <Button x:Name="CloseLater" Classes="main" Content="FINISH" />
           </StackPanel>
         </StackPanel>
       </Border>

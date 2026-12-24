@@ -5,7 +5,7 @@ namespace Questi.Core.Tests;
 public sealed class ProjectTests : IDisposable
 {
     private static readonly ProjectDescription About = new("Žalgirio ataka", "Fast and heavy");
-    private static readonly MoveDescription Slash = new("Slash", "", "Right slash", "Standing", "R15 blocks", "Sword");
+    private static readonly MoveDescription Slash = new("Slash", "", null, "R15 blocks");
     private static readonly Target Elbow = new("RightLowerArm", 0.08, 0.28);
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "questi_test_" + Guid.NewGuid().ToString("N"));
@@ -81,8 +81,10 @@ public sealed class ProjectTests : IDisposable
     {
         var library = Library.Load();
         var project = Project.Create(_folder, About);
-        var empty = new MoveDescription("New", "", null, null, "R15 blocks", "Sword", 0.7);
-        var take = project.AddMove(empty).Play(library);
+        var empty = new MoveDescription("New", "", null, "R15 blocks", 0.7);
+        var move = project.AddMove(empty);
+        move.ChangeObjects(library, o => o.Add("Sword", "RightHand", Xf.Identity));
+        var take = move.Play(library);
         Assert.Equal((0.7, "New"), (take.Length, take.Title));
         Assert.NotNull(take.Floor);
         Assert.Empty(take.Pose(0.3));
@@ -109,6 +111,27 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal([1, 1, 2], slash.ReadNotes().Comments.Select(c => c.Round));
         Assert.Equal([2], kick.ReadNotes().Comments.Select(c => c.Round));
         Assert.Throws<ProjectProblem>(() => project.SendDrafts());
+    }
+
+    [Fact]
+    public void SendingGoalsTakesOnlyEmptyMovesThatNobodyCommentedOn()
+    {
+        var project = Project.Create(_folder, About);
+        var door = project.AddMove(Slash with { Name = "Door", Goal = "A heavy door swings open" });
+        var spider = project.AddMove(Slash with { Name = "Spider", Goal = "A spider turns around" });
+        var wordless = project.AddMove(Slash with { Name = "Ball", Goal = "" });
+        var imported = project.AddMove(Slash with { Name = "Wave", Goal = "A friendly wave", From = "wave.rbxmx" });
+        var discussed = project.AddMove(Slash with { Name = "Jump", Goal = "A small jump" });
+        discussed.ChangeNotes(n => n.Add(Elbow, "One", 1));
+        Assert.Equal(2, project.SendGoals());
+        Assert.All([door, spider], move => Assert.Equal((CommentState.Open, 1, 1), move.ReadNotes().Comments.Select(c => (c.State, c.Round, c.Version)).Single()));
+        Assert.Equal("Make this move. A heavy door swings open", door.ReadNotes().Comments.Single().Text);
+        Assert.Empty(wordless.ReadNotes().Comments);
+        Assert.Empty(imported.ReadNotes().Comments);
+        Assert.Equal(1, discussed.ReadNotes().Drafts);
+        Assert.Throws<ProjectProblem>(() => project.SendGoals());
+        Assert.Equal((1, 1), project.SendDrafts());
+        Assert.Equal(2, discussed.ReadNotes().Comments.Single().Round);
     }
 
     [Fact]

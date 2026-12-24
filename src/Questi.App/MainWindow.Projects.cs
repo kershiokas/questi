@@ -14,9 +14,11 @@ public partial class MainWindow
     private string _movesSeen = "";
     private (int Comments, int Moves) _otherDrafts;
     private int _otherOpen;
+    private int _goals;
     private Notes _notes = Notes.Empty;
     private DateTime _notesSeen;
     private int? _chosen;
+    private PartChoice _parts = PartChoice.None;
     private Task _comparing = Task.CompletedTask;
 
     public void OpenAtStart(string folder) => Opened += (_, _) =>
@@ -31,10 +33,31 @@ public partial class MainWindow
         PrepareReferences();
         PrepareVersions();
         PrepareObjects();
+        PreparePresets();
+        PrepareCharacters();
+        PrepareDeleting();
+        PreparePresetPage();
+        PrepareTuning();
+        PrepareSetup();
+        PrepareLayers();
+        PrepareExport();
         PrepareAi();
         Start.ProjectChosen += folder => SayIfAny(TryOpen(folder));
         Start.MoveChosen += folder => SayIfAny(TryOpenMove(folder));
         Start.Sent += async () => await SendComments();
+        Start.GoalsSent += async () => await SendGoals();
+        Start.GravityChosen += gravity =>
+        {
+            try
+            {
+                _project = _project!.WithGravity(gravity);
+                ShowMovesPage();
+            }
+            catch (Exception problem) when (IsExpected(problem))
+            {
+                Say(problem.Message);
+            }
+        };
         ToProjects.Click += (_, _) => LeaveProject();
         ToMoves.Click += (_, _) =>
         {
@@ -47,7 +70,7 @@ public partial class MainWindow
         };
 
         Comments.Added += (target, text) => AddComment(target, text);
-        Comments.MarkedGood += (target, text) => TryChange(n => n.MarkGood(target, text, _version), true);
+        Comments.MarkedGood += (target, text) => HasUnsavedTuning ? "Save or reset your adjustment first." : _settingUp ? "Leave SETUP first." : TryChange(n => n.MarkGood(target, text, _version), true);
         Comments.Answered += (id, text) => TryChange(n => n.AnswerByUser(id, text));
         Comments.Edited += (id, text) => TryChange(n => n.EditDraft(id, text));
         Comments.Deleted += id => Comments.Complain(TryChange(n => n.DeleteDraft(id)));
@@ -56,17 +79,20 @@ public partial class MainWindow
         Comments.ClosedChanged += (id, closed) => Comments.Complain(TryChange(n => n.SetClosed(id, closed)));
         Comments.Unmarked += id => Comments.Complain(TryChange(n => n.Unmark(id)));
         Comments.Clicked += ChooseNote;
-        Comments.PartChanged += ChoosePart;
+        Comments.PartChanged += ChooseParts;
         View.PartClicked += part =>
         {
-            if (_move is null || TakeLimb(part)) return;
+            if (_draft is not null) TakeLimb(part);
+            if (_move is null || TakeSetupClick(part) || TakeLayerClick(part) || TakeCharacterClick(part) || TakeLimb(part)) return;
             LeaveEmptyBox();
-            ChoosePart(part);
+            if (!View.Adding) ChoosePart(part);
+            else if (part is not null) ChooseParts((_chosen is null ? _parts : PartChoice.None).Toggled(part, new Anatomy(_take!.Body)));
         };
         Bar.Marked += () =>
         {
             LeaveEmptyBox();
             Comments.SetMark(Bar.Mark);
+            Retarget(Bar.Mark, View.Highlight, _tuning.Limb);
         };
         Bar.SegmentClicked += ChooseNote;
         _watch.Tick += (_, _) =>
@@ -78,10 +104,12 @@ public partial class MainWindow
 
     private string? AddComment(Target target, string text)
     {
+        if (HasUnsavedTuning) return "Save or reset your adjustment first.";
+        if (_settingUp) return "Leave SETUP first.";
         var drawing = ReadDrawing();
         var likeness = ReadLike();
         if (drawing is not null)
-            target = new Target(target.Part ?? drawing.Spots.FirstOrDefault()?.Part, drawing.Time, drawing.Time);
+            target = target with { Part = target.Part ?? drawing.Spots.FirstOrDefault()?.Part, From = drawing.Time, To = drawing.Time };
         if (TryChange(n => n.Add(target, text, _version, drawing, likeness)) is { } problem) return problem;
         if (drawing is not null)
         {
@@ -89,7 +117,7 @@ public partial class MainWindow
             ForgetDrawing();
             try
             {
-                _move!.PictureOf(_notes.Comments[^1], _take!);
+                _move!.PictureOf(_notes.Comments[^1], Shown!);
             }
             catch (Exception trouble) when (trouble is IOException or UnauthorizedAccessException)
             {
@@ -139,6 +167,9 @@ public partial class MainWindow
             CountOtherDrafts();
             ShowParts();
             ReadObjects();
+            ReadCharacters();
+            (_take, _shown) = (take, null);
+            ReadLayers();
             ShowTake(take);
         }
         catch (Exception problem) when (IsExpected(problem))
@@ -147,9 +178,6 @@ public partial class MainWindow
         }
         var about = _move.Description;
         Goal.Text = about.Goal.Length > 0 ? about.Goal : _project!.Description.Goal.Length > 0 ? _project.Description.Goal : "None written";
-        Plays.Text = (about.From is null ? "" : $"{about.From}, while {about.While?.ToLowerInvariant()}\n")
-            + about.Body.Replace('_', ' ')
-            + (about.AutoLength is { } auto ? auto ? "\nLength AUTO" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"\nLength {about.Length:0.###} s") : "");
         SavedIn.Text = _move.Folder;
         ShowMoveList();
         ShowVersions();
@@ -163,8 +191,9 @@ public partial class MainWindow
 
     private bool MayLeaveMove()
     {
+        if (!MayLeaveTuning() || !MayLeaveSetup()) return false;
         if (!Comments.HasWords && _sketches.Count == 0) return true;
-        Say("You are still working on a comment. Add it first, or clear it.");
+        Say("Add or clear your comment first.");
         return false;
     }
 
@@ -190,29 +219,46 @@ public partial class MainWindow
     {
         References.SaveWords();
         _move = null;
+        (_draft, _inPresets) = (null, false);
+        View.Margin = default;
         _notes = Notes.Empty;
         _playback.Seek(0);
-        View.Highlight = null;
+        View.Highlight = [];
     }
 
     private void ShowParts()
     {
         var (inProject, inMove) = (_project is not null, _move is not null);
-        Start.IsVisible = !inMove;
-        ToMoves.IsVisible = CommentSide.IsVisible = DrawBar.IsVisible = inMove;
-        ToProjects.IsVisible = ImportMoves.IsVisible = NewMove.IsVisible = inProject && !inMove;
-        OpenFolder.IsVisible = NewProject.IsVisible = !inProject;
-        ShowReferences.IsVisible = inProject;
+        var inDraft = _draft is not null;
+        Start.IsVisible = !inMove && !inDraft;
+        CommentSide.IsVisible = ToolRow.IsVisible = inMove;
+        DrawBar.IsVisible = inMove || inDraft;
+        ToMoves.IsVisible = inMove || IsPresetList() && inProject;
+        ToProjects.IsVisible = inProject && !inMove && !_inPresets || IsPresetList() && !inProject;
+        ImportMoves.IsVisible = NewMove.IsVisible = inProject && !inMove && !_inPresets;
+        OpenFolder.IsVisible = NewProject.IsVisible = !inProject && !_inPresets;
+        ShowReferences.IsVisible = ExportMove.IsVisible = inProject && !_inPresets;
+        ToPresets.IsVisible = !inMove && !IsPresetList();
+        ToPresets.Content = inDraft ? "ALL PRESETS" : "PRESETS";
+        NewPreset.IsVisible = IsPresetList();
+        MoveSide.IsVisible = PlayBar.IsVisible = !inDraft;
+        DraftSide.IsVisible = inDraft;
         ShowReferences.Classes.Set("chosen", false);
         References.IsVisible = false;
-        ProjectTitle.Text = _project?.Description.Name;
+        ProjectTitle.Text = inDraft ? "Preset" : _project?.Description.Name;
         MoveTitle.Text = _move?.Description.Name;
         SetLike(null);
         SetDrawing(false);
         SetPlacing(false);
+        SetLayering(false);
+        SetCasting(false);
+        StopTuning();
+        StopSetup();
         ForgetDrawing();
         Bar.SetCommenting(inMove);
-        _watch.IsEnabled = inProject;
+        _watch.IsEnabled = inProject && !_inPresets;
+
+        bool IsPresetList() => _inPresets && _draft is null;
     }
 
     private void ShowMoveList()
@@ -236,7 +282,7 @@ public partial class MainWindow
         }
     }
 
-    private string MovesNow() => string.Join("|", _project!.FindMoves().Select(f => $"{f} {File.GetLastWriteTimeUtc(Path.Combine(f, "comments.json")).Ticks} {Directory.GetLastWriteTimeUtc(Path.Combine(f, "versions")).Ticks}"));
+    private string MovesNow() => string.Join("|", _project!.FindMoves().Select(f => $"{f} {File.GetLastWriteTimeUtc(Path.Combine(f, "comments.json")).Ticks} {Directory.GetLastWriteTimeUtc(Path.Combine(f, "versions")).Ticks} {File.GetLastWriteTimeUtc(Path.Combine(f, "layers.json")).Ticks}"));
 
     private void ShowMovesIfChanged()
     {
@@ -248,6 +294,7 @@ public partial class MainWindow
             {
                 ShowMoveList();
                 FollowVersions();
+                FollowLayers();
             }
             else
             {
@@ -265,7 +312,9 @@ public partial class MainWindow
 
     private void CountOtherDrafts()
     {
-        var others = _project!.ReadMoves().Where(m => m.Folder != _move?.Folder).Select(m => m.ReadNotes()).ToList();
+        var read = _project!.ReadMoves().Where(m => m.Folder != _move?.Folder).Select(m => (Move: m, Notes: m.ReadNotes())).ToList();
+        var others = read.Select(r => r.Notes).ToList();
+        _goals = read.Count(r => r.Move.GoalToSend(r.Notes) is not null);
         var drafts = others.Select(n => n.Drafts).Where(d => d > 0).ToList();
         _otherOpen = others.Sum(CountOpen);
         _otherDrafts = (drafts.Sum(), drafts.Count);
@@ -283,10 +332,10 @@ public partial class MainWindow
             : $"SEND {comments} {(comments == 1 ? "COMMENT" : "COMMENTS")}" + (moves > 1 ? $" FROM {moves} MOVES" : "");
         var possible = !Working && (comments + waiting > 0 || GoalToSend is not null);
         Comments.ShowSending(text, possible);
-        Start.ShowSending(text, possible);
+        Start.ShowSending(text, possible, Working ? 0 : _goals);
     }
 
-    private string? GoalToSend => _move is { Description: { From: null, Goal.Length: > 0 } about } && _latest == Move.FirstVersion && _notes.Comments.Count == 0 ? about.Goal : null;
+    private string? GoalToSend => _move?.GoalToSend(_notes);
 
     private static int CountOpen(Notes notes) => notes.Comments.Count(c => c.State == CommentState.Open);
 
@@ -347,9 +396,9 @@ public partial class MainWindow
         Comments.Version = _version;
         Comments.Show(_notes, _chosen);
         var open = _notes.Comments.Where(c => c.State != CommentState.Closed && c.Target.From is not null)
-            .Select(c => new Segment(c.Id, Inside(c.Target.From!.Value), Inside(c.Target.To!.Value), $"{c.Id} {c.Target.Part}", false));
+            .Select(c => new Segment(c.Id, Inside(c.Target.From!.Value), Inside(c.Target.To!.Value), $"{c.Id} {c.Target.Named}", false));
         var good = _notes.Good.Where(g => g.Target.From is not null)
-            .Select(g => new Segment(g.Id, Inside(g.Target.From!.Value), Inside(g.Target.To!.Value), $"GOOD {g.Target.Part}", true));
+            .Select(g => new Segment(g.Id, Inside(g.Target.From!.Value), Inside(g.Target.To!.Value), $"GOOD {g.Target.Named}", true));
         Bar.SetSegments(open.Concat(good).ToList(), _chosen);
         ShowStrokes();
         ShowSending();
@@ -359,6 +408,8 @@ public partial class MainWindow
 
     private void ChooseNote(int id)
     {
+        if (!MayLeaveSetup()) return;
+        StopSetup();
         LeaveEmptyBox();
         if (_drawing) SetDrawing(false);
         if (_chosen == id)
@@ -372,7 +423,7 @@ public partial class MainWindow
         var target = _notes.Comments.FirstOrDefault(c => c.Id == id)?.Target ?? _notes.Good.FirstOrDefault(g => g.Id == id)?.Target;
         if (target is null) return;
         _chosen = id;
-        View.Highlight = target.Part;
+        View.Highlight = target.AllParts;
         _playback.Everything();
         if (target.IsFrame) _playback.Seek(target.From!.Value);
         else if (target.From is { } from)
@@ -385,16 +436,23 @@ public partial class MainWindow
         if (ChosenDrawing is not null && _sketches.Count == 0) ShowSketch(0);
     }
 
-    private void ChoosePart(string? part)
+    private void ChoosePart(string? part) => ChooseParts(PartChoice.Only(part));
+
+    private void ChooseParts(PartChoice parts)
     {
+        if (_settingUp) return;
         if (_chosen is not null)
         {
             _chosen = null;
             _playback.Everything();
             ShowNotes();
         }
-        View.Highlight = part;
-        Comments.SetPart(part);
+        _parts = parts;
+        if (_take is null) return;
+        var anatomy = new Anatomy(_take.Body);
+        View.Highlight = parts.Parts(anatomy);
+        Comments.SetParts(parts, anatomy);
+        Retarget(Bar.Mark, View.Highlight, parts.Name(anatomy));
     }
 
     private void LeaveEmptyBox()
@@ -402,7 +460,7 @@ public partial class MainWindow
         if (!Comments.HasWords) FocusManager?.Focus(null);
     }
 
-    private void HideDialogs() => Cover.IsVisible = NewDialog.IsVisible = TellDialog.IsVisible = PictureDialog.IsVisible = CloseDialog.IsVisible = false;
+    private void HideDialogs() => Cover.IsVisible = NewDialog.IsVisible = TellDialog.IsVisible = PictureDialog.IsVisible = ExportDialog.IsVisible = CloseDialog.IsVisible = AskDialog.IsVisible = false;
 
     private async Task<string?> AskForFolder(string title)
     {
@@ -418,16 +476,33 @@ public partial class MainWindow
     private async Task SendComments()
     {
         if (_project is not { } project || Working || !AiIsReady() || _move is not null && !Comments.AddPending()) return;
-        if (GoalToSend is { } goal && _otherDrafts.Comments == 0 && TryChange(n => n.Add(Target.Everything, $"Make this move. {goal}", _version)) is { } trouble)
+        if (GoalToSend is { } goal && _otherDrafts.Comments == 0 && TryChange(n => n.Add(Target.Everything, goal, _version)) is { } trouble)
         {
             Say(trouble);
             return;
         }
         await _comparing;
-        (int Comments, int Moves) sent = (0, 0);
+        await Send(project, () =>
+        {
+            if (project.ReadMoves().All(m => m.ReadNotes().Drafts == 0)) return "Already sent.";
+            var (comments, moves) = project.SendDrafts();
+            return $"Sent {Count(comments, "comment")} from {Count(moves, "move")}.";
+        });
+    }
+
+    private async Task SendGoals()
+    {
+        if (_project is { } project && !Working && AiIsReady()) await Send(project, () => $"Sent {Count(project.SendGoals(), "goal")}.");
+    }
+
+    private static string Count(int number, string what) => $"{number} {what}{(number == 1 ? "" : "s")}";
+
+    private async Task Send(Project project, Func<string> send)
+    {
+        string sent;
         try
         {
-            if (project.ReadMoves().Any(m => m.ReadNotes().Drafts > 0)) sent = project.SendDrafts();
+            sent = send();
         }
         catch (Exception problem) when (IsExpected(problem))
         {
@@ -440,9 +515,8 @@ public partial class MainWindow
         else await StartWork(project);
     }
 
-    private async Task CopyMessage(Project project, (int Comments, int Moves) sent)
+    private async Task CopyMessage(Project project, string sent)
     {
-        var what = sent.Comments == 0 ? "Everything was sent already." : $"Sent {sent.Comments} {(sent.Comments == 1 ? "comment" : "comments")} from {sent.Moves} {(sent.Moves == 1 ? "move" : "moves")}.";
         var command = $"{_library.Tool} comments --project \"{project.Folder}\"";
         try
         {
@@ -452,11 +526,11 @@ public partial class MainWindow
                 + $"Then read my comments: {command}\n"
                 + "For each move, change the draft, look at it with sheet and check, save it as a new version, and answer every comment with what you changed. "
                 + "Use only these commands and the draft files. Do not close comments, I do that.");
-            Say($"{what} A message for the AI is copied. Paste it into a new AI chat with Ctrl+V.\n\nThe answers appear here by themselves.");
+            Say($"{sent} Message copied. Paste it into your AI chat.");
         }
         catch (Exception trouble) when (trouble is System.Runtime.InteropServices.COMException or TimeoutException)
         {
-            Say($"{what} The message could not be copied. Tell the AI to run: {command}");
+            Say($"{sent} Copying failed. Command for the AI: {command}");
         }
     }
 

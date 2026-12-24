@@ -9,8 +9,8 @@ public class MotionCheckTests
     private static readonly HeldObject Sword = HeldObject.Load(Path.Combine(Data.Folder, "objects", "sword.json"));
 
     [Fact]
-    public void ACalmMoveHasNoFindings() =>
-        Assert.Empty(Check(t => Pose(("RightUpperArm", 60 * t, 0, 0), ("RightLowerArm", 40 * t, 0, 0))));
+    public void ACalmArmOnlyBringsUpTheStillRest() =>
+        Assert.Equal("still", Assert.Single(Check(t => Pose(("RightUpperArm", 60 * t, 0, 0), ("RightLowerArm", 40 * t, 0, 0)))).Kind);
 
     [Fact]
     public void FindsASnapAndItsTime()

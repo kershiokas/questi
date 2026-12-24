@@ -16,7 +16,7 @@ public static class Comparison
         return theirs.Select((t, i) => from + (to - from) * (reference.HasTime ? (t - first) / (last - first) : (double)i / (theirs.Count - 1))).ToList();
     }
 
-    public static Picture Draw(Take take, Reference reference, IReadOnlyList<Picture> theirs, Likeness likeness, IReadOnlyList<double> ours, string? part)
+    public static Picture Draw(Take take, Reference reference, IReadOnlyList<Picture> theirs, Likeness likeness, IReadOnlyList<double> ours, IReadOnlyList<string> parts)
     {
         var alone = ours.Count == 1;
         var angles = alone
@@ -41,7 +41,7 @@ public static class Comparison
         for (var i = 0; i < cells; i++)
         {
             var (_, yaw, pitch) = angles[alone ? i : 0];
-            renderer.Draw(cell, Camera.Fit(points, yaw, pitch), take.Body, worlds[alone ? 0 : i], take.Floor, highlight: part);
+            renderer.Draw(cell, Camera.Fit(points, yaw, pitch), take.Body, worlds[alone ? 0 : i], take.Floor, highlight: parts);
             Paint.Copy(cell, 0, 0, picture, i * (width + Paint.Gap), top + Paint.LabelHeight, width, width);
         }
         Paint.On(picture, canvas =>

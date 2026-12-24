@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -12,22 +13,40 @@ public partial class StartPage : UserControl
     private const int PictureHeight = 170;
 
     private readonly Renderer _renderer = new();
+    private double _gravity;
+    private bool _fillingPresets;
 
     public StartPage()
     {
         InitializeComponent();
         SendAll.Click += (_, _) => Sent?.Invoke();
+        SendGoals.Click += (_, _) => GoalsSent?.Invoke();
+        Preset.SelectionChanged += (_, _) =>
+        {
+            if (!_fillingPresets && Preset.SelectedIndex >= 0) PresetChosen?.Invoke(Preset.SelectedIndex == 0 ? null : (string)Preset.SelectedItem!);
+        };
+        Gravity.LostFocus += (_, _) => TakeGravity();
+        Gravity.KeyDown += (_, pressed) =>
+        {
+            if (pressed.Key == Key.Enter) TakeGravity();
+        };
     }
 
     public event Action<string>? ProjectChosen;
     public event Action<string>? MoveChosen;
     public event Action? Sent;
+    public event Action? GoalsSent;
+    public event Action<double>? GravityChosen;
+    public event Action<string?>? PresetChosen;
+    public event Action<string>? PresetOpened;
+    public event Action<string>? ProjectDeleting;
+    public event Action<string>? MoveDeleting;
 
     public void ShowProjects(Library library)
     {
         Heading.Text = "YOUR PROJECTS";
         Goal.IsVisible = Footer.IsVisible = false;
-        Empty.Text = "None yet. A project holds all the moves that belong together, such as the attacks of one game.";
+        Empty.Text = "No projects yet.";
         var problems = library.Problems.ToList();
         IReadOnlyList<string> folders = [];
         Try(problems, "The projects", () => folders = library.FindProjects());
@@ -36,7 +55,7 @@ public partial class StartPage : UserControl
             var project = Project.Open(folder);
             var moves = project.ReadMoves();
             var state = $"{moves.Count} {(moves.Count == 1 ? "move" : "moves")}" + (State(moves) is { Length: > 0 } more ? $", {more}" : "");
-            return Card(Mosaic(library, moves), project.Description.Name, state, () => ProjectChosen?.Invoke(folder));
+            return Card(Mosaic(library, moves), project.Description.Name, state, () => ProjectChosen?.Invoke(folder), () => ProjectDeleting?.Invoke(folder));
         });
     }
 
@@ -46,7 +65,10 @@ public partial class StartPage : UserControl
         Goal.Text = project.Description.Goal;
         Goal.IsVisible = project.Description.Goal.Length > 0;
         Footer.IsVisible = true;
-        Empty.Text = "None yet. NEW MOVE starts from an empty pose. IMPORT MOVES brings in ones that exist.";
+        _gravity = project.Gravity;
+        ShowGravity();
+        ShowPresetChoice(library.Presets, project.Description.Preset);
+        Empty.Text = "No moves yet.";
         Fill(project.FindMoves(), [], folder =>
         {
             var move = Move.Open(project, folder);
@@ -54,14 +76,52 @@ public partial class StartPage : UserControl
             var version = move.LatestVersion;
             if (version > Move.FirstVersion) state = $"Version {version}" + (state.Length > 0 ? $", {state}" : "");
             return Card(Draw(library, move, PictureWidth, PictureHeight), move.Description.Name,
-                state.Length > 0 ? state : move.Description.From is null ? "Empty pose" : "No comments", () => MoveChosen?.Invoke(folder));
+                state.Length > 0 ? state : move.Description.From is null ? "Empty pose" : "No comments", () => MoveChosen?.Invoke(folder), () => MoveDeleting?.Invoke(folder));
+        });
+    }
+
+    public void ShowPresets(Library library)
+    {
+        Heading.Text = "PRESETS";
+        Goal.IsVisible = Footer.IsVisible = false;
+        Empty.Text = "No presets yet.";
+        var problems = new List<string>();
+        var presets = library.Presets.Read(problems).DistinctBy(p => p.Name).ToDictionary(p => p.Name);
+        Fill(presets.Keys.ToList(), problems, name =>
+        {
+            var preset = presets[name];
+            var draft = PresetDraft.Open(library, preset);
+            var take = Take.Empty(name, draft.BodyWith(library, draft.ReadObjects()), 1);
+            return Card(Draw(take, PictureWidth, PictureHeight), name, $"{preset.InWords}\n{string.Join(", ", preset.Fits.Select(f => f.Body))}", () => PresetOpened?.Invoke(name));
         });
     }
 
     public AiBar Ai => AiChoices;
 
-    public void ShowSending(string text, bool possible)
+    private void ShowPresetChoice(PresetShelf shelf, string? chosen)
     {
+        _fillingPresets = true;
+        var names = shelf.Read().Select(p => p.Name).ToList();
+        PresetChoice.IsVisible = names.Count > 0;
+        Preset.ItemsSource = names.Prepend("NONE").ToList();
+        Preset.SelectedIndex = shelf.Find(chosen) is { } preset ? names.IndexOf(preset.Name) + 1 : 0;
+        _fillingPresets = false;
+    }
+
+    private void ShowGravity() => Gravity.Text = _gravity.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private void TakeGravity()
+    {
+        if (!Footer.IsVisible) return;
+        var read = double.TryParse(Gravity.Text?.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var wanted);
+        ShowGravity();
+        if (read && Math.Abs(wanted - _gravity) > 1e-4) GravityChosen?.Invoke(wanted);
+    }
+
+    public void ShowSending(string text, bool possible, int goals)
+    {
+        SendGoals.Content = $"SEND {goals} {(goals == 1 ? "GOAL" : "GOALS")}";
+        SendGoals.IsVisible = goals > 0;
         SendAll.Content = text;
         SendAll.IsEnabled = possible;
         Avalonia.Threading.Dispatcher.UIThread.Post(SendAll.InvalidateMeasure, Avalonia.Threading.DispatcherPriority.Background);
@@ -98,19 +158,22 @@ public partial class StartPage : UserControl
         return mosaic;
     }
 
-    private Picture Draw(Library library, Move move, int width, int height)
+    private Picture Draw(Library library, Move move, int width, int height) => Draw(move.Play(library), width, height);
+
+    private Picture Draw(Take take, int width, int height)
     {
-        var take = move.Play(library);
         var world = take.Place(take.TypicalMoment);
         var picture = new Picture(width, height);
-        _renderer.Draw(picture, Camera.Fit(take.Body.Outline(world, false).ToList(), Camera.Default.Yaw, Camera.Default.Pitch), take.Body, world, take.Floor);
+        _renderer.Draw(picture, Camera.Fit(take.Body.Outline(world, false).ToList(), Camera.YawFor(take.Body), Camera.Default.Pitch), take.Body, world, take.Floor);
         return picture;
     }
 
-    private Button Card(Picture picture, string name, string state, Action choose)
+    private Button Card(Picture picture, string name, string state, Action choose, Action? delete = null)
     {
         var inside = new StackPanel { Width = PictureWidth };
-        inside.Children.Add(new Image { Source = Bitmaps.From(picture), Width = PictureWidth, Height = PictureHeight });
+        var top = new Panel();
+        top.Children.Add(new Image { Source = Bitmaps.From(picture), Width = PictureWidth, Height = PictureHeight });
+        inside.Children.Add(top);
         inside.Children.Add(new TextBlock { Text = name, FontSize = 16, Margin = new Thickness(12, 10, 12, 2), TextTrimming = TextTrimming.CharacterEllipsis });
         inside.Children.Add(new TextBlock
         {
@@ -118,7 +181,26 @@ public partial class StartPage : UserControl
         });
         var card = new Button { Content = inside, Padding = new Thickness(0), Cursor = new Cursor(StandardCursorType.Hand), VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top };
         card.Click += (_, _) => choose();
+        if (delete is not null) top.Children.Add(DeleteButton(card, "DELETE", delete));
         return card;
+    }
+
+    internal static Button DeleteButton(Control on, string text, Action delete)
+    {
+        var button = new Button
+        {
+            Content = text, IsVisible = false, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top, Margin = new Thickness(4),
+        };
+        button.Classes.Add("small");
+        button.Bind(BackgroundProperty, button.GetResourceObservable("Raised"));
+        button.Click += (_, clicked) =>
+        {
+            clicked.Handled = true;
+            delete();
+        };
+        on.PointerEntered += (_, _) => button.IsVisible = true;
+        on.PointerExited += (_, _) => button.IsVisible = false;
+        return button;
     }
 
     private static string State(IReadOnlyList<Move> moves)

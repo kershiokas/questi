@@ -1,6 +1,23 @@
+using System.Text.Json.Serialization;
+
 namespace Questi.Core;
 
-public sealed record ProjectDescription(string Name, string Goal);
+public sealed record ProjectDescription(string Name, string Goal, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Gravity = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Preset = null)
+{
+    public const double UsualGravity = 196.2;
+    public const double WeakestGravity = 0.1;
+    public const double StrongestGravity = 5000;
+}
+
+public sealed record ExportedFile(string Path, string Body, IReadOnlyList<Move> Moves, string? Travel = null)
+{
+    public IReadOnlyList<string> Joints { get; init; } = [];
+
+    public IReadOnlyList<ExportedFile> Others { get; init; } = [];
+
+    public IReadOnlyList<string> Places { get; init; } = [];
+}
 
 public sealed class Project
 {
@@ -19,7 +36,11 @@ public sealed class Project
 
     public ProjectDescription Description { get; }
 
+    public double Gravity => Description.Gravity ?? ProjectDescription.UsualGravity;
+
     public string MovesFolder => Path.Combine(Folder, "moves");
+
+    public string ExportsFolder => Path.Combine(Folder, "exports");
 
     private string ReferencesPath => Path.Combine(Folder, ReferencesFile);
 
@@ -49,10 +70,36 @@ public sealed class Project
         return new Project(folder, ProjectFiles.Read<ProjectDescription>(Path.Combine(folder, DescriptionFile)));
     }
 
+    public Project WithGravity(double gravity)
+    {
+        if (gravity is not (>= ProjectDescription.WeakestGravity and <= ProjectDescription.StrongestGravity))
+            throw new ProjectProblem(FormattableString.Invariant($"Gravity must be from {ProjectDescription.WeakestGravity} to {ProjectDescription.StrongestGravity}."));
+        return Described(d => d with { Gravity = gravity });
+    }
+
+    public Project WithPreset(string? preset) => Described(d => d with { Preset = preset });
+
+    private Project Described(Func<ProjectDescription, ProjectDescription> change)
+    {
+        var changed = change(Open(Folder).Description);
+        ProjectFiles.Write(Path.Combine(Folder, DescriptionFile), changed);
+        return new Project(Folder, changed);
+    }
+
     public IReadOnlyList<string> FindMoves() => !Directory.Exists(MovesFolder) ? []
         : Directory.EnumerateDirectories(MovesFolder).Where(Move.IsMove).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
     public IReadOnlyList<Move> ReadMoves() => FindMoves().Select(f => Move.Open(this, f)).ToList();
+
+    public IReadOnlyDictionary<string, int> LatestVersions() => ReadMoves().ToDictionary(m => m.Folder, m => m.LatestVersion);
+
+    public void AddCosts(IReadOnlyDictionary<string, int> before, string by, AiUsage usage, TimeSpan took)
+    {
+        var made = ReadMoves().Select(m => (Move: m, Versions: m.FindVersions()
+            .Where(v => v > before.GetValueOrDefault(m.Folder, Move.FirstVersion) && m.ReadVersion(v)?.By == by).ToList())).Where(m => m.Versions.Count > 0).ToList();
+        var cost = new VersionCost(usage.Read, usage.ReadAgain, usage.Written, Math.Round(took.TotalSeconds, 1), made.Sum(m => m.Versions.Count));
+        foreach (var (move, versions) in made) move.AddCosts(versions, cost);
+    }
 
     public string FreeMoveName(string name)
     {
@@ -63,10 +110,10 @@ public sealed class Project
         }
     }
 
-    public PlacedObject? LastPlaced(Library library, string name, string? limb = null) => ReadMoves()
+    public PlacedObject? LastPlaced(string name, string limb) => ReadMoves()
         .OrderByDescending(m => m.ObjectsChanged)
-        .SelectMany(m => m.ReadObjects(library).Objects.Reverse())
-        .FirstOrDefault(o => o.Object == name && (limb is null || o.Limb == limb));
+        .SelectMany(m => m.ReadObjects().Objects.Reverse())
+        .FirstOrDefault(o => o.Object == name && o.Limb == limb);
 
     public Move AddMove(MoveDescription description)
     {
@@ -75,10 +122,34 @@ public sealed class Project
         return Move.Create(this, Path.Combine(MovesFolder, folder), description);
     }
 
+    public Move AddMove(Library library, MoveDescription description)
+    {
+        var body = library.BodyCalled(description.Body);
+        var move = AddMove(description);
+        var start = library.Presets.Find(Open(Folder).Description.Preset)?.FitFor(body);
+        if (start is not null && start.Objects.All(o => library.Objects.Any(m => m.Name == o.Object))) move.ChangeObjects(library, o => o.With(start.Objects));
+        return move;
+    }
+
+    public Move Import(Library library, RobloxClip clip, Rig body, string file, string? name = null, string goal = "")
+    {
+        name = FreeMoveName(name ?? clip.Name);
+        var take = clip.Play(name, library.WithRobloxFrames(body));
+        return Move.Create(this, Path.Combine(MovesFolder, FolderNameFor(name)),
+            new MoveDescription(name, goal, Path.GetFileName(file), body.Name, clip.Length),
+            folder => RobloxAnimation.Write(Move.ImportIn(folder), Motion.Of(take, name)));
+    }
+
+    public Rig? LastBody(Library library)
+    {
+        var last = ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description.Body;
+        return library.Bodies.FirstOrDefault(b => b.Name == last);
+    }
+
     public (int Comments, int Moves) SendDrafts()
     {
         var moves = ReadMoves();
-        var round = moves.SelectMany(m => m.ReadNotes().Comments).Select(c => c.Round).DefaultIfEmpty(0).Max() + 1;
+        var round = NextRound(moves);
         var (comments, touched) = (0, 0);
         foreach (var move in moves)
         {
@@ -94,6 +165,48 @@ public sealed class Project
         }
         return comments > 0 ? (comments, touched) : throw new ProjectProblem("There is nothing new to send.");
     }
+
+    public int SendGoals()
+    {
+        var moves = ReadMoves();
+        var round = NextRound(moves);
+        var sent = 0;
+        foreach (var move in moves.Where(m => m.GoalToSend(m.ReadNotes()) is not null))
+        {
+            move.ChangeNotes(notes =>
+            {
+                if (move.GoalToSend(notes) is not { } goal) return notes;
+                sent++;
+                return notes.Add(Target.Everything, goal, Move.FirstVersion).Send(round);
+            });
+        }
+        return sent > 0 ? sent : throw new ProjectProblem("There is no goal to send.");
+    }
+
+    private static int NextRound(IReadOnlyList<Move> moves) => moves.SelectMany(m => m.ReadNotes().Comments).Select(c => c.Round).DefaultIfEmpty(0).Max() + 1;
+
+    public IReadOnlyList<ExportedFile> ExportToRoblox(Library library, IReadOnlyList<Move> moves, bool loops = false, bool inPlace = false)
+    {
+        if (moves.Count == 0) throw new ProjectProblem("There is no move to export.");
+        var kinds = moves.SelectMany(m => m.ToRobloxMotions(library, null, loops, inPlace).Select(o => (Move: m, o.Motion, o.Who)))
+            .GroupBy(m => string.Join("|", m.Motion.Body.Joints.Select(j => $"{j.Parent}>{j.Part}").Order(StringComparer.Ordinal))).ToList();
+        Directory.CreateDirectory(ExportsFolder);
+        var name = $"{Path.GetFileName(Folder)}_moves";
+        return kinds.Select(kind =>
+        {
+            var body = kind.First().Motion.Body.Name;
+            var motions = kind.Select(m => m.Motion).ToList();
+            var travels = motions.Any(m => m.Travel is not null);
+            var start = Path.Combine(ExportsFolder, kinds.Count == 1 ? name : $"{name}_{FolderNameFor(body)}");
+            var path = start + (travels ? RobloxTravel.InPlaceEnd : "") + RobloxAnimation.Ending;
+            var travel = travels ? start + RobloxTravel.FileEnd + RobloxAnimation.Ending : null;
+            RobloxAnimation.Write(path, motions);
+            if (travel is not null) RobloxTravel.Write(travel, motions);
+            return new ExportedFile(path, body, kind.Select(m => m.Move).DistinctBy(m => m.Folder).ToList(), travel) { Joints = JointsOf(motions), Places = Move.PlacesIn(kind.Select(m => (m.Motion, m.Who))) };
+        }).ToList();
+    }
+
+    internal static IReadOnlyList<string> JointsOf(IEnumerable<Motion> motions) => motions.SelectMany(m => m.Objects).Select(RobloxAnimation.JointInWords).Distinct().ToList();
 
     internal static void NeedEmpty(string folder)
     {

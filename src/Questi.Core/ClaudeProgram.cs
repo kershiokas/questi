@@ -13,9 +13,9 @@ public sealed class ClaudeProgram : AiProgram
 
     public override string Name => "Claude";
 
-    public override string HowToInstall => "Get Claude Code from claude.com/claude-code, then press CHECK AGAIN.";
+    public override string HowToInstall => "Install Claude Code from claude.com/claude-code.";
 
-    public override string HowToSignIn => "Open a terminal, write claude and sign in. Then press CHECK AGAIN.";
+    public override string HowToSignIn => "Run claude in a terminal and sign in.";
 
     public override string? Find() =>
         FindOnPath("claude", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"));

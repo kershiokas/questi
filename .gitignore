@@ -3,6 +3,7 @@
 !/README.md
 .claude/
 
+
 /library/
 /moves/
 
@@ -31,7 +32,11 @@ desktop.ini
 *.log
 *.blend
 *.blend1
-/rigs/MrXen0*
+/skeletons/*.rbxm
 /sheets/
 /external/
 /build/
+/presets/
+/rigs/
+/objects/*
+!/objects/sword.json

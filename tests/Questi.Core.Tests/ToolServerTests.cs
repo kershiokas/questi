@@ -10,8 +10,8 @@ public sealed class ToolServerTests : IAsyncLifetime
 {
     private static readonly string[] Names =
     [
-        "add_move", "compare", "get_animation", "how_to_animate", "list_moves", "look", "look_at_reference",
-        "measure", "read_comments", "reply", "save_version", "try_animation",
+        "add_move", "compare", "export", "get_animation", "how_to_animate", "list_moves", "look", "look_at_reference",
+        "measure", "read_comments", "reply", "save_version", "set_layer", "try_animation",
     ];
 
     private readonly string _folder = Directory.CreateTempSubdirectory("questi_test_").FullName;
@@ -21,8 +21,8 @@ public sealed class ToolServerTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         var project = Project.Create(Path.Combine(_folder, "attacks"), new ProjectDescription("Attacks", "Fast"));
-        _kick = project.AddMove(new MoveDescription("Kick", "High", null, null, "R15 blocks", "Nothing"));
-        project.AddMove(new MoveDescription("Punch", "", null, null, "R15 blocks", "Nothing"));
+        _kick = project.AddMove(new MoveDescription("Kick", "High", null, "R15 blocks"));
+        project.AddMove(new MoveDescription("Punch", "", null, "R15 blocks"));
         _kick.ChangeNotes(n => n.Add(new Target("RightUpperLeg", 0, 0.5), "Aukščiau, \"higher\"", 1).Add(Target.Everything, "Second", 1));
         project.SendDrafts();
         _kick.ChangeNotes(n => n.Add(Target.Everything, "Still being written", 1));
@@ -50,6 +50,35 @@ public sealed class ToolServerTests : IAsyncLifetime
         Assert.DoesNotContain("\"project\"", definitions);
         Assert.InRange(definitions.Length, 1, 9000);
         Assert.Contains("read_comments", _client.ServerInstructions);
+    }
+
+    [Fact]
+    public async Task ExportsOneMoveOrAllThatAreNotEmpty()
+    {
+        await ExpectMistake("only empty poses", "export");
+        await Call("try_animation", ("move", "kick"), ("animation", Raised("RightUpperLeg", "bend")));
+        await Call("save_version", ("move", "kick"), ("changes", "Higher"), ("by", "Test"));
+        var all = Said(await Call("export"));
+        Assert.Contains("Kick version 2", all);
+        Assert.Contains("empty pose so far: Punch", all);
+        var folder = Path.Combine(_folder, "attacks", "exports");
+        Assert.Contains(Path.Combine(folder, "attacks_moves.rbxmx"), all);
+        Assert.Contains(Path.Combine(folder, "kick.rbxmx"), Said(await Call("export", ("move", "kick"), ("version", 1))));
+        Assert.Equal(["attacks_moves.rbxmx", "kick.rbxmx"], Directory.EnumerateFiles(folder).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
+        await ExpectMistake("needs a move", "export", ("version", 1));
+        Assert.Contains("does not travel", Said(await Call("export", ("move", "kick"), ("in_place", true))));
+    }
+
+    [Fact]
+    public async Task OnlyAServerForAllProjectsImportsFiles()
+    {
+        await using var client = await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Command = Path.Combine(AppContext.BaseDirectory, "questi.exe"),
+            Arguments = ["mcp"],
+        }));
+        var names = (await client.ListToolsAsync()).Select(t => t.Name).Order(StringComparer.Ordinal);
+        Assert.Equal(Names.Append("import_animation").Order(StringComparer.Ordinal), names);
     }
 
     [Fact]
@@ -85,6 +114,18 @@ public sealed class ToolServerTests : IAsyncLifetime
 
         Assert.Contains("answered", Said(await Call("reply", ("move", "kick"), ("comment", 1), ("text", "Leg goes higher"))));
         Assert.Equal([CommentState.Answered, CommentState.Open, CommentState.Draft], _kick.ReadNotes().Comments.Select(c => c.State));
+    }
+
+    [Fact]
+    public async Task AnObjectChangesHandsThroughTheTools()
+    {
+        _kick.ChangeObjects(Library.Load(), o => o.Add("Sword", "RightHand", Xf.Identity));
+        Assert.Contains("Object: Sword, held by RightHand", Said(await Call("get_animation", ("move", "kick"))));
+        var animation = JsonSerializer.Deserialize<JsonElement>("""{ "length": 1, "objects": [ { "object": "Sword", "from": 0.5, "on": "LeftHand" } ], "poses": [ { "at": 0, "parts": { "Head": {} } } ] }""");
+        Assert.Contains("into LeftHand", Said(await Call("try_animation", ("move", "kick"), ("animation", animation))));
+        await Call("save_version", ("move", "kick"), ("changes", "Passes"), ("by", "Test"));
+        Assert.Contains("Sword from 0.500 s, held by LeftHand", Said(await Call("measure", ("move", "kick"))));
+        Assert.Contains("a part called \"Sword\" on a Motor6D. Part0 is RightHand", Said(await Call("export", ("move", "kick"))));
     }
 
     [Fact]

@@ -11,7 +11,7 @@ public partial class MainWindow : Window
     private static readonly (string Name, double Speed)[] Speeds = [("1", 1), ("1/2", 0.5), ("1/4", 0.25), ("1/10", 0.1)];
 
     private readonly Playback _playback = new();
-    private readonly Library _library;
+    private Library _library;
     private Take? _take;
     private TimeSpan? _lastTick;
 
@@ -49,9 +49,10 @@ public partial class MainWindow : Window
     {
         _take = take;
         _playback.Seek(0);
-        _playback.Restart(take.Length);
+        _playback.Restart(Shown!);
         Bar.SetTake(take);
         View.Camera = Camera.Default;
+        FitCamera();
         Mark(ViewButtons, null);
         ShowPose();
     }
@@ -71,7 +72,10 @@ public partial class MainWindow : Window
     private void ShowPose()
     {
         if (_take is not { } take) return;
-        View.Show(take.Body, take.Place(_playback.Time), take.Floor);
+        if (_settingUp) View.Show(SetupBody, SetupBody.Solve(new Dictionary<string, Xf>()), take.Floor);
+        else View.Show(take.Body, Shown!.Place(_playback.Time), take.Floor);
+        View.Targets = _settingUp ? [] : Shown!.Targets(_playback.Time);
+        View.Turns = _settingUp ? [] : Shown!.TurnTargets(_playback.Time);
         Bar.SetTime(_playback.Time);
         Comments.SetTime(Math.Min(take.Length, Math.Round(_playback.Time * Take.FrameRate) / Take.FrameRate));
         var frame = (int)Math.Floor(_playback.Time * Take.FrameRate + 1e-6);
@@ -83,6 +87,7 @@ public partial class MainWindow : Window
 
     private void TogglePlay()
     {
+        if (_settingUp) return;
         _playback.Toggle();
         ShowPose();
     }
@@ -108,10 +113,35 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (_casting && e.Key == Key.Escape)
+        {
+            SetCasting(false);
+            e.Handled = true;
+            return;
+        }
+        if (_layering && e.Key == Key.Escape)
+        {
+            SetLayering(false);
+            e.Handled = true;
+            return;
+        }
         if (_placing && e.Key == Key.Escape)
         {
-            if (_choosingLimb is null) SetPlacing(false);
-            else SelectObject(_placed);
+            if (_choosingLimb is not null) SelectObject(_placed);
+            else if (_draft is null) SetPlacing(false);
+            e.Handled = true;
+            return;
+        }
+        if (_settingUp && e.Key == Key.Escape)
+        {
+            if (_addingPoint) AskForSpot(false);
+            else if (!_setupChanged) StopSetup();
+            e.Handled = true;
+            return;
+        }
+        if (IsTuning && !HasUnsavedTuning && e.Key == Key.Escape)
+        {
+            StopTuning();
             e.Handled = true;
             return;
         }

@@ -24,11 +24,28 @@ public readonly record struct Xf(Vector3 Position, Quaternion Rotation)
         Vector3.Lerp(from.Position, to.Position, amount),
         Quaternion.Normalize(Quaternion.Slerp(from.Rotation, to.Rotation, amount)));
 
+    public Vector3 TurnTo(Xf other)
+    {
+        var turn = Quaternion.Normalize(Quaternion.Conjugate(Rotation) * other.Rotation);
+        var axis = new Vector3(turn.X, turn.Y, turn.Z);
+        var length = axis.Length();
+        return length < 1e-9f ? Vector3.Zero : axis / length * MathF.CopySign((float)(2 * Math.Atan2(length, Math.Abs(turn.W)) * 180 / Math.PI), turn.W);
+    }
+
     public double DegreesTo(Xf other)
     {
         var turn = Quaternion.Conjugate(Rotation) * other.Rotation;
         var axis = Math.Sqrt((double)turn.X * turn.X + (double)turn.Y * turn.Y + (double)turn.Z * turn.Z);
         return 2 * Math.Atan2(axis, Math.Abs((double)turn.W)) * 180 / Math.PI;
+    }
+
+    public static Quaternion Between(Vector3 from, Vector3 to)
+    {
+        if (from.LengthSquared() < 1e-9f || to.LengthSquared() < 1e-9f) return Quaternion.Identity;
+        (from, to) = (Vector3.Normalize(from), Vector3.Normalize(to));
+        var share = Vector3.Dot(from, to);
+        if (share < -0.9999f) return Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(from, MathF.Abs(from.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ)), MathF.PI);
+        return Quaternion.Normalize(new Quaternion(Vector3.Cross(from, to), 1 + share));
     }
 
     public static Xf FromRotationVector(Vector3 degrees, Vector3 position = default)

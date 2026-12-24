@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using Questi.Core;
 
 namespace Questi.App;
@@ -11,11 +12,13 @@ public partial class MainWindow
         Project,
         Move,
         Import,
+        Preset,
     }
 
-    private readonly HashSet<GameMove> _imports = [];
+    private readonly HashSet<RobloxClip> _imports = [];
+    private IReadOnlyList<RobloxClip> _offered = [];
+    private string _importFile = "";
     private Making _making;
-    private string _importScene = "";
     private Rig? _newBody;
     private string _newParent = "";
 
@@ -24,7 +27,8 @@ public partial class MainWindow
         _newParent = _library.ProjectsFolder;
         NewProject.Click += (_, _) => ShowNewDialog(Making.Project);
         NewMove.Click += (_, _) => ShowNewDialog(Making.Move);
-        ImportMoves.Click += (_, _) => ShowNewDialog(Making.Import);
+        ImportMoves.Click += async (_, _) => await ChooseAnimations();
+        ImportOther.Click += async (_, _) => await ChooseAnimations();
         NewCancel.Click += (_, _) => HideDialogs();
         NewCreate.Click += (_, _) => Make();
         NewName.TextChanged += (_, _) =>
@@ -34,31 +38,56 @@ public partial class MainWindow
         };
         NewBrowse.Click += async (_, _) =>
         {
-            if (await AskForFolder("Where should the project's folder go?") is not { } folder) return;
+            if (await AskForFolder("Choose where to save the project") is not { } folder) return;
             _newParent = folder;
             ShowNewPlace();
         };
     }
 
+    private async Task ChooseAnimations()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose a Roblox animation",
+            FileTypeFilter = [new FilePickerFileType("Roblox animations") { Patterns = RobloxClip.Endings.Select(e => "*" + e).ToList() }],
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) OfferAnimations(path);
+    }
+
+    public void OfferAnimations(string path)
+    {
+        try
+        {
+            var clips = RobloxClip.Read(path);
+            var body = _library.BodyFor(clips[0], _project!.LastBody(_library));
+            (_importFile, _offered) = (path, clips);
+            ShowNewDialog(Making.Import);
+            _newBody = body;
+            Mark(BodyButtons, BodyButtons.Children[_library.Bodies.ToList().IndexOf(body)]);
+        }
+        catch (Exception problem) when (IsExpected(problem))
+        {
+            if (NewDialog.IsVisible) Tell(NewProblem, problem.Message);
+            else Say(problem.Message);
+        }
+    }
+
     private void ShowNewDialog(Making making)
     {
-        if (making == Making.Import && _library.Moves.Count == 0)
-        {
-            Say("There are no moves to import on this computer yet.");
-            return;
-        }
         _making = making;
         NewTitle.Text = making switch
         {
             Making.Project => "New project",
-            Making.Move => "New move, from an empty pose",
+            Making.Move => "New move",
+            Making.Preset => "New preset",
             _ => "Import moves",
         };
         PlaceChoice.IsVisible = making == Making.Project;
         ImportChoices.IsVisible = making == Making.Import;
         LengthChoice.IsVisible = making == Making.Move;
+        GoalChoice.IsVisible = making != Making.Preset;
         BodyChoice.IsVisible = making != Making.Project;
-        NameChoice.IsVisible = true;
+        NameChoice.IsVisible = making != Making.Import || _offered.Count == 1;
         NewLength.Text = "";
         NewGoal.Text = "";
         if (making != Making.Project) OfferBodies();
@@ -67,7 +96,8 @@ public partial class MainWindow
         {
             Making.Project => _library.FreeName(_newParent, "New project"),
             Making.Move => _project!.FreeMoveName("New move"),
-            _ => _project!.FreeMoveName(_library.Moves[0].Name),
+            Making.Preset => _library.Presets.FreeName("New preset"),
+            _ => _project!.FreeMoveName(_offered[0].Name),
         };
         Tell(NewProblem, null);
         ShowNewPlace();
@@ -78,25 +108,20 @@ public partial class MainWindow
 
     private void OfferBodies()
     {
-        var last = _project!.ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description;
+        var last = _project?.ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description;
         Fill(BodyButtons, _library.Bodies, b => b.Name, b => _newBody = b);
         var index = Math.Max(0, _library.Bodies.ToList().FindIndex(b => b.Name == last?.Body));
         Mark(BodyButtons, BodyButtons.Children[index]);
         _newBody = _library.Bodies[index];
     }
 
-    private string HoldingFor(bool imported)
-    {
-        var ways = _library.WaysToHold(_newBody!);
-        return (imported ? ways[0] : ways[^1]).Name;
-    }
-
     private void OfferImports()
     {
         _imports.Clear();
-        _imports.Add(_library.Moves[0]);
+        foreach (var move in _offered) _imports.Add(move);
+        ImportSource.Text = _importFile;
         MoveButtons.Children.Clear();
-        foreach (var move in _library.Moves)
+        foreach (var move in _offered)
         {
             var button = new Button { Content = move.Name };
             button.Classes.Set("chosen", _imports.Contains(move));
@@ -110,9 +135,6 @@ public partial class MainWindow
             };
             MoveButtons.Children.Add(button);
         }
-        var scenes = _library.Moves.SelectMany(m => m.Scenes).Select(s => s.Name).Distinct().ToList();
-        Fill(SceneButtons, scenes, s => s, s => _importScene = s);
-        _importScene = scenes[0];
     }
 
     private string NewFolder => Path.Combine(_newParent, Project.FolderNameFor(NewName.Text ?? ""));
@@ -125,7 +147,7 @@ public partial class MainWindow
         var goal = (NewGoal.Text ?? "").Trim();
         if (NameChoice.IsVisible && Project.FolderNameFor(name).Length == 0)
         {
-            Tell(NewProblem, "Write a name with at least one letter or number.");
+            Tell(NewProblem, "The name needs a letter or number.");
             return;
         }
         try
@@ -135,16 +157,25 @@ public partial class MainWindow
                 case Making.Project:
                     Tell(NewProblem, TryOpen(Project.Create(NewFolder, new ProjectDescription(name, goal)).Folder));
                     break;
+                case Making.Preset:
+                    if (_library.Presets.Has(name))
+                    {
+                        Tell(NewProblem, $"There is already a preset called \"{name}\".");
+                        return;
+                    }
+                    HideDialogs();
+                    OpenDraft(PresetDraft.New(_newBody!), name);
+                    break;
                 case Making.Move:
                     var wanted = (NewLength.Text ?? "").Trim().Replace(',', '.');
                     var auto = wanted.Length == 0 || wanted.Equals("auto", StringComparison.OrdinalIgnoreCase);
                     var length = 1.0;
                     if (!auto && !double.TryParse(wanted, NumberStyles.Float, CultureInfo.InvariantCulture, out length))
                     {
-                        Tell(NewProblem, "Write the length as a number, such as 0.7, or leave it empty for AUTO.");
+                        Tell(NewProblem, "Enter a number, or leave empty for AUTO.");
                         return;
                     }
-                    OpenMade([_project!.AddMove(new MoveDescription(name, goal, null, null, _newBody!.Name, HoldingFor(false), length, auto))]);
+                    OpenMade([_project!.AddMove(_library, new MoveDescription(name, goal, null, _newBody!.Name, length, auto))]);
                     break;
                 default:
                     Import(name, goal);
@@ -159,19 +190,20 @@ public partial class MainWindow
 
     private void Import(string name, string goal)
     {
-        var chosen = _library.Moves.Where(_imports.Contains).ToList();
-        if (chosen.Count == 0)
+        if (_imports.Count == 0)
         {
             Tell(NewProblem, "Choose at least one move.");
             return;
         }
-        if (chosen.FirstOrDefault(m => m.Scenes.All(s => s.Name != _importScene)) is { } without)
+        var chosen = _offered.Where(_imports.Contains).Select(c => (Clip: c, Body: _library.BodyFor(c, _newBody))).ToList();
+        if (chosen.All(c => c.Body != _newBody))
         {
-            Tell(NewProblem, $"{without.Name} cannot be played while {_importScene.ToLowerInvariant()}.");
+            Tell(NewProblem, $"{chosen[0].Clip.Name} does not fit {_newBody!.Name}.");
             return;
         }
-        OpenMade(chosen.Select(m => _project!.AddMove(new MoveDescription(
-            chosen.Count == 1 ? name : _project.FreeMoveName(m.Name), goal, m.Name, _importScene, _newBody!.Name, HoldingFor(true)))).ToList());
+        OpenMade(chosen.Select(c => _project!.Import(_library, c.Clip, c.Body, _importFile, chosen.Count == 1 ? name : null, goal)).ToList());
+        var left = chosen.Select(c => (c.Clip.Name, Left: c.Clip.LeftOutOn(c.Body))).Where(c => c.Left.Length > 0).Select(c => $"{c.Name}. {c.Left}").ToList();
+        if (left.Count > 0) Say(string.Join("\n", left));
     }
 
     private void OpenMade(IReadOnlyList<Move> made)

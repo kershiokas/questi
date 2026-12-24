@@ -28,7 +28,17 @@ public sealed class GlbFile
         _nodes = ReadNodes();
     }
 
-    public static Rig LoadRig(string path)
+    public static Rig LoadRig(string path) => Open(path).ToRig(Path.GetFileNameWithoutExtension(path));
+
+    public static IReadOnlyList<Mesh> LoadMeshes(string path)
+    {
+        var file = Open(path);
+        var nodes = file._nodes.Where(n => n.Mesh >= 0).ToList();
+        if (nodes.Any(n => n.Skinned)) throw new NotSupportedException("The object bends with bones. Only objects without bones can be read so far.");
+        return nodes.SelectMany(file.ReadMesh).ToList();
+    }
+
+    private static GlbFile Open(string path)
     {
         var file = File.ReadAllBytes(path);
         if (file.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(file) != Magic)
@@ -45,7 +55,7 @@ public sealed class GlbFile
             at += 8 + length;
         }
         if (json is null) throw new InvalidDataException("The .glb file has no description inside.");
-        return new GlbFile(json.Value, binary).ToRig(Path.GetFileNameWithoutExtension(path));
+        return new GlbFile(json.Value, binary);
     }
 
     private Rig ToRig(string name)
@@ -123,7 +133,8 @@ public sealed class GlbFile
 
     private Node[] ReadNodes()
     {
-        var list = _json.GetProperty("nodes").EnumerateArray().ToArray();
+        if (!_json.TryGetProperty("nodes", out var nodes)) return [];
+        var list = nodes.EnumerateArray().ToArray();
         var parents = Enumerable.Repeat(-1, list.Length).ToArray();
         for (var i = 0; i < list.Length; i++)
             if (list[i].TryGetProperty("children", out var children))

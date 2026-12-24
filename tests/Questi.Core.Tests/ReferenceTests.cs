@@ -138,7 +138,7 @@ public sealed class ReferenceTests : IDisposable
         var reference = project.AddReference([MakePicture("a.png", 0xFFFF0000)], "Guard");
         project.ChangeReferences(b => b.Replace(b.Find(1) with { Note = "Hands high" }));
         var likeness = new Likeness(1, "Guard", [0], Crop.Whole, [CopyWhat.Pose], Angle.From(Camera.Default));
-        var move = project.AddMove(new MoveDescription("M", "", null, null, "R15 blocks", "Sword"));
+        var move = project.AddMove(new MoveDescription("M", "", null, "R15 blocks"));
         move.ChangeNotes(n => n.Add(new Target("RightHand", 0.5, 0.5), "", 1, null, likeness));
         var comment = move.ReadNotes().Comments.Single();
         var take = new Take("Rest", Data.R15, 1, null, [], _ => new Dictionary<string, Xf>());

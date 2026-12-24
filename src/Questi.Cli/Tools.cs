@@ -16,6 +16,7 @@ public sealed class Tools(string? onlyProject, string? signature = null)
     private const string AboutTimes = "Exact times in seconds";
     private const string AboutViews = "From front, back, left, right, top, corner. Normally front, right, top";
     private const string AboutClose = "Zoom in on the body";
+    private const string AboutTrail = "Points whose way is shown as one dot per frame, at most 4: parts, named points or \"object on RightHand\". Normally the two ends that travel furthest, [\"none\"] for no trails";
     private const string AboutFrames = "How many frames, spread to where most happens";
     private const string AboutComment = "Only the moment and body part of this comment. For a drawing or reference: that picture with the wanted version";
 
@@ -24,6 +25,7 @@ public sealed class Tools(string? onlyProject, string? signature = null)
         yield return Tool("how_to_animate", HowToAnimate, true);
         yield return Tool("list_moves", ListMoves, true);
         yield return Tool("add_move", AddMove, false);
+        yield return Tool("set_layer", SetLayer, false);
         yield return Tool("read_comments", ReadComments, true);
         yield return Tool("get_animation", GetAnimation, true);
         yield return Tool("try_animation", TryAnimation, false);
@@ -33,6 +35,8 @@ public sealed class Tools(string? onlyProject, string? signature = null)
         yield return Tool("reply", Reply, false);
         yield return Tool("look_at_reference", LookAtReference, true);
         yield return Tool("compare", Compare, true);
+        yield return Tool("export", Export, false);
+        if (onlyProject is null) yield return Tool("import_animation", ImportAnimation, false);
     }
 
     private McpServerTool Tool(string name, Delegate work, bool onlyReads)
@@ -80,9 +84,18 @@ public sealed class Tools(string? onlyProject, string? signature = null)
         [Description("What the move should be")] string? goal = null,
         [Description("Seconds, only if the user asked for a certain length")] double? length = null,
         [Description("Body, otherwise like the last move")] string? body = null,
-        [Description("Object, or Nothing, otherwise like the last move")] string? holding = null,
         [Description(AboutProject)] string? project = null) =>
-        ForProject(project, (commands, chosen) => [commands.AddMove(Options(chosen, null, [name], ("goal", goal), ("length", length), ("body", body), ("holding", holding)))]);
+        ForProject(project, (commands, chosen) => [commands.AddMove(Options(chosen, null, [name], ("goal", goal), ("length", length), ("body", body)))]);
+
+    [Description("Which limbs a move uses and which move wins when two play at the same time. For moves that play together, such as something the arms do during a walk. Replaces what was set before.")]
+    private CallToolResult SetLayer(
+        string move,
+        [Description("Parts it uses, each with everything that hangs on it: UpperTorso is chest, head and arms. Leave out for the whole body")] string[]? parts = null,
+        [Description("Parts to leave out again, each with everything that hangs on it")] string[]? without = null,
+        [Description("1 to 6, the higher one wins where both use a part. Normally 3")] int? layer = null,
+        [Description("Another move that is shown underneath, for the user and in your pictures")] string? over = null,
+        [Description(AboutProject)] string? project = null) =>
+        ForProject(project, (commands, chosen) => [commands.SetLayer(Options(chosen, move, [], ("parts", parts), ("without", without), ("layer", layer), ("over", over)))]);
 
     [Description("The user's open comments with their drawings and reference pictures, and what is good and must not change. Without a project: all projects with open comments.")]
     private CallToolResult ReadComments(
@@ -113,6 +126,7 @@ public sealed class Tools(string? onlyProject, string? signature = null)
         [Description("End of the stretch in the picture, seconds")] double? to = null,
         [Description(AboutViews)] string[]? views = null,
         [Description(AboutClose)] bool close = false,
+        [Description(AboutTrail)] string[]? trail = null,
         [Description(AboutProject)] string? project = null) =>
         ForProject(project, (commands, chosen) =>
         {
@@ -125,7 +139,7 @@ public sealed class Tools(string? onlyProject, string? signature = null)
             {
                 try
                 {
-                    return commands.DrawSheet(Options(chosen, move, [], ("draft", true), ("from", from), ("to", to), ("views", views), ("close", close)));
+                    return commands.DrawSheet(Options(chosen, move, [], ("draft", true), ("from", from), ("to", to), ("views", views), ("close", close), ("trail", trail)));
                 }
                 catch (Mistake mistake)
                 {
@@ -148,9 +162,10 @@ public sealed class Tools(string? onlyProject, string? signature = null)
         [Description(AboutFrames)] int? frames = null,
         [Description(AboutViews)] string[]? views = null,
         [Description(AboutClose)] bool close = false,
+        [Description(AboutTrail)] string[]? trail = null,
         [Description(AboutProject)] string? project = null) =>
         ForProject(project, (commands, chosen) => [commands.DrawSheet(Options(chosen, move, [], ("version", version), ("draft", draft), ("comment", comment),
-            ("at", at), ("from", from), ("to", to), ("frames", frames), ("views", views), ("close", close)))]);
+            ("at", at), ("from", from), ("to", to), ("frames", frames), ("views", views), ("close", close), ("trail", trail)))]);
 
     [Description("Numbers of a move: where hands, feet and blade are over time, how the body is turned, what is fastest, and its mistakes.")]
     private CallToolResult Measure(
@@ -211,6 +226,24 @@ public sealed class Tools(string? onlyProject, string? signature = null)
         [Description(AboutProject)] string? project = null) =>
         ForProject(project, (commands, chosen) => [commands.Compare(Options(chosen, move, [], ("ref", reference), ("version", version), ("draft", draft),
             ("at", at), ("from", from), ("to", to), ("view", view)))]);
+
+    [Description("Writes a move, or all moves in one file, as Roblox animations. Only when the user asks for it.")]
+    private CallToolResult Export(
+        [Description("Otherwise all moves")] string? move = null,
+        [Description(AboutVersion)] int? version = null,
+        [Description("The body stays over its spot, a second file tells the game how to move it")] bool in_place = false,
+        [Description(AboutProject)] string? project = null) =>
+        ForProject(project, (commands, chosen) => move is null && version is not null
+            ? throw new Mistake("version needs a move.")
+            : [commands.Export(Options(chosen, move, [], ("version", version), ("all", move is null), ("in-place", in_place)))]);
+
+    [Description("Adds the Roblox animations of a file as moves.")]
+    private CallToolResult ImportAnimation(
+        [Description("Full path of a .rbxmx or .rbxm file")] string file,
+        [Description("Otherwise the name in the file. Only for a single animation")] string? name = null,
+        [Description("Otherwise the body that fits")] string? body = null,
+        [Description(AboutProject)] string? project = null) =>
+        ForProject(project, (commands, chosen) => [commands.Import(Options(chosen, null, [file], ("name", name), ("body", body)))]);
 
     private CallToolResult ForProject(string? wanted, Func<Commands, Project, IReadOnlyList<Answer>> work) => Safely(() =>
     {

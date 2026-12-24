@@ -77,7 +77,7 @@ public static class DrawingSheet
     private static Picture DrawExtra(Renderer renderer, Take take, Dictionary<string, Xf> world, Camera camera, Drawing drawing)
     {
         var cell = new Picture(Cell, Cell);
-        renderer.Draw(cell, camera, take.Body, world, take.Floor, highlight: drawing.Spots.FirstOrDefault()?.Part);
+        renderer.Draw(cell, camera, take.Body, world, take.Floor, highlight: drawing.Spots.FirstOrDefault()?.Part is { } part ? [part] : null);
         Vector2? OnCell(Spot spot) => DrawingReader.Project(camera, spot.ToVector()) is { } p
             ? new Vector2(Cell / 2f + p.X * Cell / 2f, Cell / 2f - p.Y * Cell / 2f) : null;
         Paint.On(cell, canvas =>

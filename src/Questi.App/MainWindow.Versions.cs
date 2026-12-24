@@ -11,6 +11,7 @@ public partial class MainWindow
 
     private void PrepareVersions() => UseVersion.Click += (_, _) =>
     {
+        if (!MayLeaveTuning() || !MayLeaveSetup()) return;
         try
         {
             _move!.GoBackTo(_library, _version);
@@ -29,7 +30,7 @@ public partial class MainWindow
         if (latest == _latest) return;
         var watching = _version == _latest;
         _latest = latest;
-        if (always || watching && _sketches.Count == 0 && !_drawing && !Comments.HasWords) SwitchVersion(latest);
+        if (always || watching && _sketches.Count == 0 && !_drawing && !HasUnsavedTuning && !_settingUp && !Comments.HasWords) SwitchVersion(latest);
         else ShowVersions();
     }
 
@@ -37,9 +38,12 @@ public partial class MainWindow
     {
         if (_sketches.Count > 0)
         {
-            Say("Your drawing belongs to this version. Add it as a comment first, or clear it.");
+            Say("Add or clear your drawing first.");
             return;
         }
+        if (!MayLeaveTuning() || !MayLeaveSetup()) return;
+        StopTuning();
+        StopSetup();
         try
         {
             var take = _move!.Play(_library, version);
@@ -47,13 +51,14 @@ public partial class MainWindow
             _version = version;
             _take = take;
             _chosen = null;
-            View.Highlight = null;
-            _playback.Restart(take.Length);
+            _parts = PartChoice.None;
+            View.Highlight = [];
+            _playback.Restart(Shown!);
             _playback.Seek(Math.Min(time, take.Length));
             if (playing) _playback.Play();
             Bar.SetTake(take);
             Comments.SetMark(null);
-            Comments.SetPart(null);
+            Comments.SetParts(_parts, new Anatomy(take.Body));
             ShowVersions();
             ShowNotes();
             ShowPose();
@@ -67,12 +72,15 @@ public partial class MainWindow
     private void ShowVersions()
     {
         VersionList.Children.Clear();
+        var costs = _move!.ReadCosts();
         foreach (var number in _move!.FindVersions().Reverse())
         {
             var (by, changes) = About(number);
             var inside = new StackPanel();
             inside.Children.Add(new TextBlock { Text = $"{number}   " + (number == _latest && number != _version ? "NEW   " : "") + by, TextTrimming = TextTrimming.CharacterEllipsis });
             inside.Children.Add(new TextBlock { Text = changes, FontSize = 12, Foreground = (IBrush)this.FindResource("Quiet")!, TextWrapping = TextWrapping.Wrap });
+            if (costs.TryGetValue(number, out var cost))
+                inside.Children.Add(new TextBlock { Text = $"Tokens: {cost.InWords}", FontSize = 11, Foreground = (IBrush)this.FindResource("Quiet")!, TextWrapping = TextWrapping.Wrap });
             var button = new Button { Content = inside, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
             button.Classes.Set("chosen", number == _version);
             button.Click += (_, _) =>

@@ -18,6 +18,7 @@ public static class AiSteps
             "try_animation" => $"Trying a change of {move}",
             "look" => $"Looking at {what}",
             "measure" => $"Measuring {what}",
+            "set_layer" => $"Setting the layer of {move}",
             "save_version" => $"Saving {move}" + (input?.Text("changes") is { } changes ? $": {changes}" : ""),
             "reply" => $"Answering comment{Number("comment")} of {move}",
             "look_at_reference" => $"Looking at reference{Number("reference")}",

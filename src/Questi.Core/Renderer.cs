@@ -30,7 +30,11 @@ public sealed class Renderer
         (4, 5, 7, 6, Vector3.UnitZ),
     ];
 
-    private static readonly Vector3 PathColor = new(255, 214, 60);
+    private const float InFront = 1e6f;
+
+    private static readonly uint[] OtherCharacters = [0xFF2F7DFF, 0xFFFFB020, 0xFFA64DFF, 0xFF20C080];
+
+    private static readonly Vector3 DotEdge = new(12, 13, 16);
 
     private readonly record struct Triangle(Vector3 A, Vector3 B, Vector3 C, uint Color, int Part, int Skin = NoSkin);
 
@@ -41,6 +45,8 @@ public sealed class Renderer
     private readonly List<Skin> _skins = [];
     private readonly List<string> _names = [];
     private bool[] _highlighted = [];
+    private uint[] _tints = [];
+    private uint[] _casts = [];
     private int _width;
     private int _height;
     private uint[] _colors = [];
@@ -54,7 +60,8 @@ public sealed class Renderer
     private float _scale;
 
     public void Draw(Picture picture, Camera camera, Rig rig, IReadOnlyDictionary<string, Xf> world, float? floor,
-        IReadOnlyList<IReadOnlyList<Vector3>>? paths = null, string? highlight = null, float unitsHigh = 1)
+        IReadOnlyList<Trail>? trails = null, IReadOnlyList<string>? highlight = null, float unitsHigh = 1,
+        IReadOnlyDictionary<string, uint>? tints = null)
     {
         Prepare(picture, camera, unitsHigh);
         _names.Clear();
@@ -73,14 +80,39 @@ public sealed class Renderer
         foreach (var prop in rig.Props)
         {
             if (!world.TryGetValue(prop.Owner, out var place)) continue;
-            AddBox(place * prop.Offset, prop.Size, PropColor(prop.Name), part++);
+            if (prop.Meshes is null) AddBox(place * prop.Offset, prop.Size, PropColor(prop.Name), part);
+            else
+                foreach (var mesh in prop.Meshes) AddMesh(place * prop.Offset, mesh, part, prop.Scale);
+            part++;
             _names.Add(prop.PlaceName);
         }
-        _highlighted = _names.Select(n => n == highlight).ToArray();
-        foreach (var path in paths ?? [])
-            for (var i = 1; i < path.Count; i++) AddLine(path[i - 1], path[i], PathColor, 1);
+        _highlighted = _names.Select(n => highlight?.Contains(n) == true).ToArray();
+        _tints = _names.Select(n => tints?.GetValueOrDefault(n) ?? 0).ToArray();
+        _casts = _names.Select(n => CastOf(rig, n)).ToArray();
+        foreach (var trail in trails ?? []) AddTrail(trail);
         Parallel.For(0, (_height + BandHeight - 1) / BandHeight, FewCores, FillBand);
         Shrink(picture);
+    }
+
+    private static uint CastOf(Rig rig, string name)
+    {
+        if (rig.Members.Count == 0 || name.StartsWith("object on ")) return 0;
+        var who = rig.WhoOf(name);
+        return who.Length == 0 ? 0 : OtherCharacters[(rig.Members.TakeWhile(m => m.Name != who).Count() - 1) % OtherCharacters.Length];
+    }
+
+    public Vector3? OutwardAt(int x, int y)
+    {
+        const int step = 2;
+        if (HitAt(x, y) is not { } here) return null;
+        Vector3? Along(int dx, int dy) =>
+            HitAt(x + dx, y + dy) is { } next && next.Part == here.Part ? next.Point - here.Point
+            : HitAt(x - dx, y - dy) is { } last && last.Part == here.Part ? here.Point - last.Point : null;
+        if (Along(step, 0) is not { } right || Along(0, step) is not { } down) return null;
+        var outward = Vector3.Cross(down, right);
+        if (outward.LengthSquared() < 1e-12f) return null;
+        outward = Vector3.Normalize(outward);
+        return Vector3.Dot(outward, _eye - here.Point) < 0 ? -outward : outward;
     }
 
     public string? PartAt(int x, int y) => HitAt(x, y)?.Part;
@@ -141,16 +173,37 @@ public sealed class Renderer
         if (fade > 0) AddLine(from, to, Vector3.Lerp(new Vector3(20, 22, 26), new Vector3(66, 71, 82), fade), 0.5f);
     }
 
-    private void AddLine(Vector3 from, Vector3 to, Vector3 color, float halfWidth)
+    private void AddLine(Vector3 from, Vector3 to, Vector3 color, float halfWidth, float? near = null)
     {
         if (!Project(from, out var a) || !Project(to, out var b)) return;
         var along = new Vector2(b.X - a.X, b.Y - a.Y);
         if (along.LengthSquared() < 0.01f) return;
+        if (near is { } inFront) a.Z = b.Z = inFront;
         along = Vector2.Normalize(along);
         var side = new Vector3(-along.Y, along.X, 0) * (Detail * halfWidth);
         var packed = Pack(color);
         _triangles.Add(new Triangle(a - side, b - side, b + side, packed, NoPart));
         _triangles.Add(new Triangle(a - side, b + side, a + side, packed, NoPart));
+    }
+
+    private void AddTrail(Trail trail)
+    {
+        var size = Math.Max(1.2f, _height / (float)Detail / 140) * Detail;
+        for (var i = 1; i < trail.Dots.Count; i++) AddLine(trail.Dots[i - 1].Place, trail.Dots[i].Place, trail.Color * 0.45f, 0.4f, InFront);
+        foreach (var dot in trail.Dots)
+        {
+            if (!Project(dot.Place, out var place)) continue;
+            AddDot(place, size + Detail * 0.5f, DotEdge, 2 * InFront);
+            AddDot(place, size, trail.Color, 3 * InFront);
+        }
+    }
+
+    private void AddDot(Vector3 place, float size, Vector3 color, float near)
+    {
+        var (up, right) = (new Vector3(place.X, place.Y - size, near), new Vector3(place.X + size, place.Y, near));
+        var (down, left) = (new Vector3(place.X, place.Y + size, near), new Vector3(place.X - size, place.Y, near));
+        _triangles.Add(new Triangle(up, right, down, Pack(color), NoPart));
+        _triangles.Add(new Triangle(up, down, left, Pack(color), NoPart));
     }
 
     private void AddBox(Xf place, Vector3 size, Vector3 color, int part)
@@ -173,7 +226,7 @@ public sealed class Renderer
         }
     }
 
-    private void AddMesh(Xf place, Mesh mesh, int part)
+    private void AddMesh(Xf place, Mesh mesh, int part, float scale = 1)
     {
         var count = mesh.Points.Length;
         var points = new Vector3[count];
@@ -181,7 +234,7 @@ public sealed class Renderer
         var onScreen = new Vector3[count];
         for (var i = 0; i < count; i++)
         {
-            points[i] = place.Apply(mesh.Points[i]);
+            points[i] = place.Apply(mesh.Points[i] * scale);
             normals[i] = place.Turn(mesh.Normals[i]);
             if (!Project(points[i], out onScreen[i])) return;
             onScreen[i].Z *= 1 + part * SamePlaneStep;
@@ -331,13 +384,15 @@ public sealed class Renderer
         var pixel = y * _width + x;
         var part = _parts[pixel];
         if (part == NoPart) return _colors[pixel];
+        var color = _tints[part] == 0 ? _colors[pixel] : (_colors[pixel] >> 2 & 0x3F3F3F) + (_tints[part] >> 1 & 0x7F7F7F) + (_tints[part] >> 2 & 0x3F3F3F) | 0xFF000000;
+        if (_casts[part] is var cast && cast != 0 && _tints[part] == 0) color = (color >> 1 & 0x7F7F7F) + (cast >> 1 & 0x7F7F7F) - (cast >> 3 & 0x1F1F1F) | 0xFF000000;
         if (_highlighted[part])
-            return IsHighlightedInside(x, y) ? (_colors[pixel] >> 1 & 0x7F7F7F) + 0x7F7F7F | 0xFF000000 : HighlightEdge;
+            return IsHighlightedInside(x, y) ? (color >> 1 & 0x7F7F7F) + 0x7F7F7F | 0xFF000000 : HighlightEdge;
         var edge = x + 1 < _width && _parts[pixel + 1] != part
             || y + 1 < _height && _parts[pixel + _width] != part
             || x > 0 && _parts[pixel - 1] != part
             || y > 0 && _parts[pixel - _width] != part;
-        return edge ? (_colors[pixel] >> 2 & 0x3F3F3F) * 2 | 0xFF000000 : _colors[pixel];
+        return edge ? (color >> 2 & 0x3F3F3F) * 2 | 0xFF000000 : color;
     }
 
     private bool IsHighlightedInside(int x, int y)

@@ -22,7 +22,6 @@ internal static class Ffmpeg
             .FirstOrDefault(p => p.Length > 0 && File.Exists(Path.Combine(p, "ffmpeg.exe")) && File.Exists(Path.Combine(p, "ffprobe.exe")));
     });
 
-    public static bool IsThere => Place.Value is not null;
 
     public static VideoFacts Examine(string file)
     {
