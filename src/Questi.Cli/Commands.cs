@@ -66,10 +66,19 @@ public sealed partial class Commands(Library library, Speech speech)
     public Project NeedProject(Arguments args)
     {
         if (FindProject(args) is { } project) return project;
+        if (args.Text("move") is { } move && ProjectWith(move, library.FindProjects().Select(Project.Open).ToList()) is { } only) return only;
         var known = library.FindProjects().Select(f => Path.GetFileName(f)).ToList();
         throw new Mistake("Which project? Add --project <name or folder>. " + (known.Count == 0
-            ? "There are no projects yet. The user makes one in the window."
+            ? "There are no projects yet. Make one with: questi new-project \"Name\""
             : $"Known: {string.Join(", ", known)}."));
+    }
+
+    public static Project? ProjectWith(string move, IReadOnlyList<Project> projects)
+    {
+        var wanted = Arguments.Plain(move);
+        var having = projects.Where(p => p.ReadMoves().Any(m => Arguments.Plain(m.Description.Name) == wanted || Arguments.Plain(Path.GetFileName(m.Folder)) == wanted)).ToList();
+        if (having.Count > 1) throw new Mistake($"There is a move \"{move}\" in several projects. Give one of: {string.Join(", ", having.Select(p => Path.GetFileName(p.Folder)))}.");
+        return having.FirstOrDefault();
     }
 
     private static Move NeedMove(Project project, Arguments args)
@@ -111,13 +120,21 @@ public sealed partial class Commands(Library library, Speech speech)
     private void WriteBody(Answer say, Move move)
     {
         say.Line("The body, read from its joints:");
-        foreach (var line in new Anatomy(move.BodyWith(library, PlacedObjects.None)).InWords()) say.Indented(line);
+        var angles = new BodyAngles(move.BodyWith(library, PlacedObjects.None));
+        foreach (var line in angles.Anatomy.InWords().Concat(angles.InWords())) say.Indented(line);
+        foreach (var member in move.BodyWith(library, PlacedObjects.None).Everyone.DistinctBy(m => m.Body.Name))
+            if (member.Body.Limits.PerPair(member.Body).Where(l => l.Limit.Bend is { FoldsOneWay: true, IsFree: false } bend && bend.High > bend.Low).ToList() is { Count: > 0 } hinges)
+                say.Indented($"Fold one way only, normal bend: {string.Join(", ", hinges.Select(h => $"{member.Prefix}{h.Part} {h.Limit.Bend}"))}. The other side is the same");
         var points = move.BodyWith(library, move.ReadObjects()).ObjectPoints;
         if (points.Count > 0) say.Indented($"Points on objects: {string.Join(", ", points.Select(p => $"{p.Name}, held by {p.Part}"))}");
         foreach (var item in move.BodyWith(library, move.ReadObjects()).Objects)
             say.Indented($"Object: {item.Name}{(item.Model == item.Name || item.Name.StartsWith($"{item.Model} ") ? "" : $", now a {item.Model}")}, held by {item.Limb}, {(item.Tip is { } tip ? $"its tip is {tip.Length():0.0} from the grip" : $"{item.Size.X:0.0} x {item.Size.Y:0.0} x {item.Size.Z:0.0} large")}{(item.Grips.Count == 0 ? "" : item.Grips.Count == 1 ? ", 1 grip marked on it" : $", {item.Grips.Count} grips marked on it")}");
         var gravity = move.Project.Gravity;
-        say.Line($"Gravity: {gravity:0.###}. A flight of 0.3 s is {FlightArc.HeightOf(gravity, 0.3):0.0#} high, 0.5 s is {FlightArc.HeightOf(gravity, 0.5):0.0#}, 0.8 s is {FlightArc.HeightOf(gravity, 0.8):0.0#}");
+        foreach (var body in move.BodyWith(library, PlacedObjects.None).Everyone.Select(m => m.Body).DistinctBy(b => b.Name))
+            if (PosesInWords(body) is { } poses) say.Indented(poses);
+        if (move.Project.Units is { } units)
+            say.Line($"Engine: {units.Engine ?? "custom"}, {units.UnitInWords(library.Engines)}. {string.Join(", ", move.BodyWith(library, PlacedObjects.None).Everyone.DistinctBy(m => m.Body.Name).Select(m => $"{m.Body.Name} is {units.HeightOf(m.Body)} high"))}");
+        say.Line($"Gravity: {move.Project.Units?.GravityInWords ?? gravity.ToString("0.###")}. A flight of 0.3 s is {FlightArc.HeightOf(gravity, 0.3):0.0#} high, 0.5 s is {FlightArc.HeightOf(gravity, 0.5):0.0#}, 0.8 s is {FlightArc.HeightOf(gravity, 0.8):0.0#}");
     }
 
     private static void WriteGoals(Answer say, Project project, Move? move)

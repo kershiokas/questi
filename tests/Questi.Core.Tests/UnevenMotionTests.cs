@@ -75,7 +75,7 @@ public sealed class UnevenMotionTests
         };
     }
 
-    private static IReadOnlyList<Finding> Find(Take take, JointLimits? limits = null) => new MotionCheck(take, limits ?? JointLimits.None).Run();
+    private static IReadOnlyList<Finding> Find(Take take, JointLimits? limits = null) => new MotionCheck(take with { Body = take.Body with { Limits = limits ?? JointLimits.None } }).Run();
 
     private static Take Play(params KeyPose[] poses) => new Animation(1, poses).Play("T", Data.R15);
 

@@ -4,15 +4,14 @@ namespace Questi.Core;
 
 public static class Balance
 {
-    private const float Touching = 0.1f;
     private const int CornersOfASole = 4;
 
-    public static double? Beyond(Rig body, IReadOnlyDictionary<string, Xf> world, float floor, IReadOnlyCollection<string> planted, string who = "")
+    public static double? Beyond(Rig body, IReadOnlyDictionary<string, Xf> world, float floor, IReadOnlyCollection<string> planted, float touching, string who = "")
     {
         var ground = body.PartsOf(who).SelectMany(p =>
         {
             var corners = Enumerable.Range(0, 8).Select(i => world[p.Key].Apply(Box.Corner(p.Value, i))).OrderBy(c => c.Y).ToList();
-            return planted.Contains(p.Key) ? corners.Take(CornersOfASole) : corners.Where(c => c.Y <= floor + Touching);
+            return planted.Contains(p.Key) ? corners.Take(CornersOfASole) : corners.Where(c => c.Y <= floor + touching);
         }).Select(c => new Vector2(c.X, c.Z)).ToList();
         if (ground.Count == 0) return null;
         var middle = body.MiddleOfWeight(world, who);

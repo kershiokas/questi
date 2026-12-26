@@ -69,6 +69,7 @@ public partial class MainWindow
         SetDrawing(false);
         SetPlacing(false);
         SetLayering(false);
+        SetPosing(false);
         SetCasting(false);
         _tunedBefore.Clear();
         Retarget(Bar.Mark, View.Highlight, _chosen is null ? _parts.Name(new Anatomy(_take!.Body)) : _notes.Comments.FirstOrDefault(c => c.Id == _chosen)?.Target.Limb);
@@ -147,7 +148,7 @@ public partial class MainWindow
         try
         {
             var tuned = _tuneFrom!.Tune(_tuning, _take!.Body);
-            var take = tuned.Play(_take!.Title, _take.Body);
+            var take = tuned.Play(_take!.Title, _take.Body) with { Layers = _take.Layers };
             var (playing, moment) = (_playback.Playing, _shownTuning?.ToOld(_playback.Time) ?? _playback.Time);
             (_tuned, _take, _shownTuning) = (tuned, take, _tuning);
             _playback.Restart(Shown!);

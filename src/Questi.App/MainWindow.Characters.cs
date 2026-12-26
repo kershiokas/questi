@@ -66,6 +66,7 @@ public partial class MainWindow
             SetDrawing(false);
             SetPlacing(false);
             SetLayering(false);
+            SetPosing(false);
             if (_playback.Playing) TogglePlay();
             _character = _characters.Others.FirstOrDefault()?.Id;
             OfferName();
@@ -92,8 +93,7 @@ public partial class MainWindow
         }, false);
         Mark(CharacterList, chosen is null ? null : CharacterList.Children[_characters.Others.ToList().IndexOf(chosen)]);
         CharacterTools.IsVisible = chosen is not null;
-        Fill(CharacterBodies, _library.Bodies, b => $"ADD {b.Name.ToUpperInvariant()}", AddCharacter, false);
-        MakeSmall(CharacterBodies);
+        FillBodies(CharacterBodies, _library.Bodies, "ADD", HeightInProject, SmallBodyTileSize, AddCharacter);
     }
 
     private void OfferName() => CharacterName.Text = Enumerable.Range(1, _characters.Others.Count + 1).Select(n => n == 1 ? UsualCharacter : $"{UsualCharacter}{n}")
@@ -164,7 +164,11 @@ public partial class MainWindow
 
     private void FitCamera()
     {
-        if (_take is { } take) View.Camera = Camera.StartFor(take.Body, take.Place(_playback.Time));
+        if (_take is not { } take) return;
+        ForgetZoom();
+        View.Follow = System.Numerics.Vector3.Zero;
+        View.Camera = Camera.StartFor(take.Body, take.Place(Travels ? 0 : _playback.Time));
+        FollowTravel();
     }
 
     private Xf? CharacterPlace => ChosenCharacter is { } chosen ? _take!.Body.Members.FirstOrDefault(m => m.Name == chosen.Name)?.Place : null;

@@ -14,7 +14,7 @@ public sealed record MoveDescription(string Name, string Goal, string? From, str
     };
 }
 
-public sealed class Move : IObjectHolder
+public sealed partial class Move : IObjectHolder
 {
     public const int FirstVersion = 1;
 
@@ -56,6 +56,7 @@ public sealed class Move : IObjectHolder
     public void Delete()
     {
         if (!IsMove(Folder)) throw new ProjectProblem($"There is no move in {Folder}.");
+        if (FindBuiltOnThis().Where(m => m.NewestLayers.Additive || m.ReadLayering().Additive).Select(m => m.Description.Name).ToList() is { Count: > 0 } added) throw new ProjectProblem($"{string.Join(" and ", added)} would lose the motion below. Delete {(added.Count == 1 ? "it" : "them")} first.");
         Trash.Take(Folder);
     }
 
@@ -85,12 +86,17 @@ public sealed class Move : IObjectHolder
     public Animation? ReadVersion(int version)
     {
         if (!FindVersions().Contains(version)) throw new ProjectProblem($"{Description.Name} has no version {version}. It has: {string.Join(", ", FindVersions())}.");
-        return version == FirstVersion ? null : Animation.Read(VersionPath(version));
+        return version == FirstVersion ? null : Animation.Read(VersionPath(version)) with { IsSaved = true };
     }
 
     public Take Play(Library library, int? version = null)
     {
         var wanted = version ?? LatestVersion;
+        return PlayAlone(library, wanted) with { Layers = LayeringOf(wanted) };
+    }
+
+    private Take PlayAlone(Library library, int wanted)
+    {
         var body = ChooseBody(library);
         if (ReadVersion(wanted) is { } animation) return animation.Play($"{Description.Name}, version {wanted}", body);
         if (File.Exists(ImportIn(Folder))) return RobloxClip.Read(ImportIn(Folder))[0].Play(Description.Name, RobloxFrames.On(library.BodyCalled(Description.Body))) with { Body = body };
@@ -98,19 +104,19 @@ public sealed class Move : IObjectHolder
         throw new ProjectProblem($"{Description.Name} was imported from {Description.From}, but its {Path.GetFileName(ImportIn(Folder))} is missing.");
     }
 
-    public Take PlayDraft(Library library) => ReadDraft().Play($"{Description.Name}, draft", ChooseBody(library));
+    public Take PlayDraft(Library library) => ReadDraft().Play($"{Description.Name}, draft", ChooseBody(library)) with { Layers = ReadLayering() };
 
     public bool HasDraft => File.Exists(DraftPath);
 
-    public Animation ReadDraft() => HasDraft ? Animation.Read(DraftPath)
+    public Animation ReadDraft() => HasDraft ? Animation.Read(DraftPath).MarkedAlongTheLimb()
         : throw new ProjectProblem($"{Description.Name} has no draft.");
 
     public string ExportToRoblox(Library library, int? version = null, bool loops = false, string? path = null) => Export(library, version, loops, path).Path;
 
-    public ExportedFile Export(Library library, int? version = null, bool loops = false, string? path = null, bool inPlace = false)
+    public ExportedFile Export(Library library, int? version = null, bool loops = false, string? path = null, bool inPlace = false, bool merge = false)
     {
-        var motions = ToRobloxMotions(library, version, loops, inPlace);
-        var name = Path.Combine(Project.ExportsFolder, Path.GetFileName(Folder));
+        var motions = ToRobloxMotions(library, version, loops, inPlace, merge);
+        var name = Path.Combine(Project.ExportsFolder, Path.GetFileName(Folder)) + (merge && CanMerge(version) ? "_merged" : "");
         if (motions.Count == 1) return Export(motions[0].Motion, path, name);
         string? Named(string? start, string who) => start is null || who.Length == 0 ? start : $"{Path.ChangeExtension(start, null)}_{Project.FolderNameFor(who)}{(start.EndsWith(RobloxAnimation.Ending) ? RobloxAnimation.Ending : "")}";
         var files = motions.Select(m => Export(m.Motion, Named(path, m.Who.Name), Named(name, m.Who.Name)!)).ToList();
@@ -120,39 +126,51 @@ public sealed class Move : IObjectHolder
     internal static IReadOnlyList<string> PlacesIn(IEnumerable<(Motion Motion, Member Who)> motions) => motions.Where(m => m.Who.Name.Length > 0)
         .Select(m => $"{m.Motion.Name}. {RobloxAnimation.PlaceInWords(m.Who.Place)}").ToList();
 
+    internal static IReadOnlyList<string> JumpsIn(IEnumerable<Motion> motions) => motions.Where(m => m.JumpsBack is not null)
+        .Select(m => $"{m.Name} travels {m.JumpsBack!.InWords}, and jumps back every round. Export it in place.")
+        .Concat(motions.SelectMany(m => m.LengthProblems)).Distinct().ToList();
+
     private ExportedFile Export(Motion motion, string? path, string name)
     {
         path ??= name + (motion.Travel is null ? "" : RobloxTravel.InPlaceEnd) + RobloxAnimation.Ending;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         RobloxAnimation.Write(path, motion);
-        if (motion.Travel is null) return new ExportedFile(path, motion.Body.Name, [this]) { Joints = Project.JointsOf([motion]) };
+        var warning = RobloxKind.WarningFor([motion.Body]);
+        if (motion.Travel is null) return new ExportedFile(path, motion.Body.Name, [this]) { Joints = Project.JointsOf([motion]), Warning = warning, Jumps = JumpsIn([motion]) };
         var travel = Path.ChangeExtension(path, null);
         travel = (travel.EndsWith(RobloxTravel.InPlaceEnd) ? travel[..^RobloxTravel.InPlaceEnd.Length] : travel) + RobloxTravel.FileEnd + RobloxAnimation.Ending;
         RobloxTravel.Write(travel, [motion]);
-        return new ExportedFile(path, motion.Body.Name, [this], travel) { Joints = Project.JointsOf([motion]) };
+        return new ExportedFile(path, motion.Body.Name, [this], travel) { Joints = Project.JointsOf([motion]), Warning = warning, Jumps = JumpsIn([motion]), Speeds = SpeedsIn([motion]) };
     }
 
-    internal IReadOnlyList<(Motion Motion, Member Who)> ToRobloxMotions(Library library, int? version, bool loops, bool inPlace = false)
+    internal static IReadOnlyList<string> SpeedsIn(IEnumerable<Motion> motions) => motions.Where(m => m.Travel is { Loops: true }).Select(m => $"{m.Name}: {m.Travel!.InWords}").ToList();
+
+    internal IReadOnlyList<(Motion Motion, Member Who)> ToRobloxMotions(Library library, int? version, bool loops, bool inPlace = false, bool merge = false)
     {
-        var layering = ReadLayering();
         var whole = Play(library, version);
-        var used = whole.Only(layering.Parts);
-        return whole.Body.Everyone.Select(m => (Take: used.Alone(m), Who: m)).Where(t => t.Take.Used is not { Count: 0 }).Select(t => (ToRobloxMotion(library, whole, t.Take, layering, loops, inPlace), t.Who)).ToList();
+        var layering = whole.Layers!;
+        var mix = layering.Additive || merge ? MixOf(library, whole) : null;
+        if (layering.Additive && mix is null) throw new ProjectProblem($"{Description.Name} is additive, but \"{layering.Over}\" is missing.");
+        var mixed = mix?.Mixed();
+        whole = mixed ?? whole;
+        var used = mixed ?? whole.Only(layering.Parts);
+        return whole.Body.Everyone.Select(m => (Take: used.Alone(m), Who: m)).Where(t => t.Take.Used is not { Count: 0 }).Select(t => (ToRobloxMotion(library, whole, t.Take, layering, loops, inPlace, mix), t.Who)).ToList();
     }
 
-    private Motion ToRobloxMotion(Library library, Take whole, Take take, Layering layering, bool loops, bool inPlace)
+    private Motion ToRobloxMotion(Library library, Take whole, Take take, Layering layering, bool loops, bool inPlace, LayerMix? mix)
     {
         var travel = inPlace ? Travel.Of(take) : null;
         take = travel?.InPlace ?? take;
         var name = Description.Name + (take.Shown is { Name.Length: > 0 } member ? $" {member.Name}" : "");
+        if (mix is not null && !layering.Additive) name += " merged";
         if (travel is not null) name = RobloxTravel.NameInPlace(name);
-        return Motion.Of(take with { Body = RobloxFrames.On(take.Body) }, name, loops, whole) with { Travel = travel?.Travel, Layer = layering.Layer };
+        return Motion.Of(take with { Body = RobloxFrames.On(take.Body) }, name, loops, whole) with { Travel = travel?.Travel, JumpsBack = inPlace ? null : Travel.OfRound(take), Layer = layering.Layer, LengthProblems = mix?.FindLengthProblems().ToList() ?? [] };
     }
 
     public Animation ReadAsAnimation(Library library, int? version = null)
     {
         var from = version ?? LatestVersion;
-        return ReadVersion(from) ?? (Description.From is null ? EmptyAnimation(library) : Animation.From(Play(library, from)));
+        return ReadVersion(from) is { } saved && ChooseBody(library) is var body ? saved.AlongLimbs(body).WithPosesOfToday(body) : (Description.From is null ? EmptyAnimation(library) : Animation.From(Play(library, from)));
     }
 
     public Animation StartDraft(Library library, int? version = null, double? length = null)
@@ -163,16 +181,30 @@ public sealed class Move : IObjectHolder
 
     public Animation KeepDraft(Library library, Animation animation)
     {
-        animation = animation with { By = null, Changes = null, Saved = null };
+        animation = animation.MarkedAlongTheLimb().AsNew();
         animation.Play(Description.Name, ChooseBody(library));
         File.WriteAllText(DraftPath, animation.Write());
         return animation;
     }
 
+    public (int? FromVersion, IReadOnlyList<string> Changed, IReadOnlyList<string> Spread) ChangeDraft(Library library, string change, bool fresh = false)
+    {
+        var latest = LatestVersion;
+        var isNewest = HasDraft && (latest == FirstVersion || File.GetLastWriteTimeUtc(DraftPath) >= File.GetLastWriteTimeUtc(VersionPath(latest)));
+        if ((!isNewest || fresh) && MeansSomethingElse(latest) is { } different) throw new ProjectProblem(different);
+        var before = (isNewest && !fresh ? ReadDraft() : ReadAsAnimation(library)).AsNew();
+        var body = ChooseBody(library);
+        var (after, words) = before.ChangedBy(change, body);
+        KeepDraft(library, after);
+        return (isNewest && !fresh ? null : latest, words, after.SpreadFrom(before, body));
+    }
+
     public int SaveVersion(Library library, Animation animation, string by, string changes)
     {
         if (string.IsNullOrWhiteSpace(changes)) throw new ProjectProblem("Say in a few words what changed.");
-        animation.Play(Description.Name, ChooseBody(library));
+        var body = ChooseBody(library);
+        animation.Play(Description.Name, body);
+        animation = animation.WithLimitsOf(body).WithPosesOf(body);
         Directory.CreateDirectory(VersionsFolder);
         return ProjectFiles.Alone(Path.Combine(Folder, "versions"), () =>
         {
@@ -185,7 +217,7 @@ public sealed class Move : IObjectHolder
         });
     }
 
-    public int GoBackTo(Library library, int version) => SaveVersion(library, ReadPrecisely(library, version), User, $"Back to version {version}");
+    public int GoBackTo(Library library, int version) => SaveWithLayersOf(library, version, ReadPrecisely(library, version), $"Back to version {version}");
 
     public Animation ReadPrecisely(Library library, int version) =>
         ReadVersion(version) ?? (Description.From is null ? EmptyAnimation(library) : Animation.From(Play(library, version), 0.5, 80));
@@ -193,7 +225,7 @@ public sealed class Move : IObjectHolder
     public int SaveTuned(Library library, Animation animation, int from, IReadOnlyList<string> changes)
     {
         var words = string.Join(", then ", changes);
-        return SaveVersion(library, animation, User, (from == LatestVersion ? "" : $"From version {from}: ") + words[..1].ToUpperInvariant() + words[1..]);
+        return SaveWithLayersOf(library, from, animation, (from == LatestVersion ? "" : $"From version {from}: ") + words[..1].ToUpperInvariant() + words[1..]);
     }
 
     public IReadOnlyList<string> WishesInWords()
@@ -203,6 +235,7 @@ public sealed class Move : IObjectHolder
         if (Description.LengthInWords(byUser.Animation?.Length) is { } length) said.Add(length);
         if (ReadLayering() is { IsUsual: false } layering)
             said.Add($"Layers: {layering.InWords}. {(layering.Parts is null ? "" : "Poses of other parts have no effect. ")}{(layering.ByAi ? "You may change that" : "The user set that, keep it")}.");
+        if (MeansSomethingElse(LatestVersion) is { } different) said.Add(different);
         if (byUser.Animation is { } made) said.Add($"The user made version {byUser.Number} without you: {made.Changes}. Keep that unless a comment asks for something else.");
         return said;
     }
@@ -217,7 +250,7 @@ public sealed class Move : IObjectHolder
     {
         var take = Play(library, FirstVersion);
         return new Animation(take.Length, [new KeyPose(0, "ready", Parts: take.Body.Joints.ToDictionary(j => j.Part, _ => new PartPose()))],
-            take.Floor is { } floor ? Math.Round(floor, 3) : null);
+            take.Floor is { } floor ? Math.Round(floor, 3) : null).MarkedAlongTheLimb();
     }
 
     private Rig ChooseBody(Library library) => BodyWith(library, ReadObjects());
@@ -332,53 +365,6 @@ public sealed class Move : IObjectHolder
     });
 
     private string CostsPath => Path.Combine(Folder, "costs.json");
-
-    public Layering ReadLayering() => File.Exists(LayeringPath) ? ProjectFiles.Read<Layering>(LayeringPath) : Layering.None;
-
-    public Layering ChangeLayering(Library library, Func<Layering, Layering> change, bool byAi) => ProjectFiles.Alone(LayeringPath, () =>
-    {
-        var before = ReadLayering();
-        if (byAi && !before.ByAi) throw new ProjectProblem($"The user set the layers of {Description.Name} ({before.InWords}). Keep them, or suggest a change in a reply.");
-        var changed = change(before) with { ByAi = byAi };
-        var known = BodiesWith(library, ReadCharacters()).Joints.Select(j => j.Part).ToList();
-        if (changed.Parts?.FirstOrDefault(p => !known.Contains(p)) is { } strange) throw new ProjectProblem($"The body has no part \"{strange}\". It has: {string.Join(", ", known)}.");
-        if (changed.Layer is < Layering.Lowest or > Layering.Highest) throw new ProjectProblem($"The layer must be from {Layering.Lowest} to {Layering.Highest}.");
-        if (changed.Over is not null)
-        {
-            if (changed.Parts is null) throw new ProjectProblem("A move that uses the whole body hides the one underneath. Choose its parts first.");
-            if (Underneath(changed.Over) is not { } under || !MovesBelow(library).Any(m => m.Folder == under.Folder))
-                throw new ProjectProblem($"{Description.Name} cannot be shown over \"{changed.Over}\". It works for: {string.Join(", ", MovesBelow(library).Select(m => Path.GetFileName(m.Folder)))}.");
-        }
-        ProjectFiles.Write(LayeringPath, changed);
-        return changed;
-    });
-
-    public void LetTheAiChooseLayers() => ProjectFiles.Alone(LayeringPath, () =>
-    {
-        var changed = ReadLayering() with { ByAi = true };
-        ProjectFiles.Write(LayeringPath, changed);
-        return changed;
-    });
-
-    public DateTime LayeringChanged => File.GetLastWriteTimeUtc(LayeringPath);
-
-    public IReadOnlyList<Move> MovesBelow(Library library)
-    {
-        string Joints(string body) => string.Join("|", library.BodyCalled(body).Joints.Select(j => $"{j.Parent}>{j.Part}").Order(StringComparer.Ordinal));
-        var own = Joints(Description.Body);
-        return Project.ReadMoves().Where(m => m.Folder != Folder && library.Bodies.Any(b => b.Name == m.Description.Body) && Joints(m.Description.Body) == own).ToList();
-    }
-
-    public Take Layered(Library library, Take take, Func<double>? passed = null)
-    {
-        var layering = ReadLayering();
-        var only = take.Only(layering.Parts);
-        return layering.Over is { } over && Underneath(over) is { } under ? only.Over(under.Play(library).Only(under.ReadLayering().Parts), passed) : only;
-    }
-
-    private Move? Underneath(string name) => Project.FindMoves().FirstOrDefault(f => Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase)) is { } folder ? Open(Project, folder) : null;
-
-    private string LayeringPath => Path.Combine(Folder, "layers.json");
 
     public Notes ReadNotes() => File.Exists(NotesPath) ? ProjectFiles.Read<Notes>(NotesPath) : Notes.Empty;
 

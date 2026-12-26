@@ -36,6 +36,6 @@ claude mcp add --scope user questi -- <this folder>/build/questi/questi.exe mcp
 Reading videos needs `ffmpeg.exe` and `ffprobe.exe` in `external/ffmpeg` or on the PATH.
 
 ## Credits
-The bodies Male and Female are made from the [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) by [Quaternius](https://quaternius.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Textures were replaced by a plain grey suit, the arms lowered and the size changed. You can [support Quaternius on Patreon](https://www.patreon.com/quaternius).
+The bodies Male and Female are made from the [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) by [Quaternius](https://quaternius.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Textures were replaced by a plain grey suit, the arms lowered and the size changed. Their hand poses come from his [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) 1 and 2, CC0 1.0 as well. You can [support Quaternius on Patreon](https://www.patreon.com/quaternius).
 
 Questi is not affiliated with or endorsed by Roblox Corporation.

@@ -86,8 +86,8 @@ public sealed class CharacterTests : IDisposable
     {
         const string extra = "\"planted\": [{ \"part\": \"@LeftFoot\", \"from\": 0, \"to\": 1 }],";
         var body = Two(Person, Person);
-        var alone = new MotionCheck(Written("", extra).Play("alone", Person), Library.Limits).Run().Where(f => f.Kind != "still").Select(f => (f.Kind, f.Part, f.From)).Order().ToList();
-        var together = new MotionCheck(Written("Partner ", extra).Play("together", body), Library.Limits).Run().Where(f => f.Kind != "still").Select(f => (f.Kind, body.OwnName(f.Part), f.From)).Order().ToList();
+        var alone = new MotionCheck(Written("", extra).Play("alone", Person)).Run().Where(f => f.Kind != "still").Select(f => (f.Kind, f.Part, f.From)).Order().ToList();
+        var together = new MotionCheck(Written("Partner ", extra).Play("together", body)).Run().Where(f => f.Kind != "still").Select(f => (f.Kind, body.OwnName(f.Part), f.From)).Order().ToList();
         Assert.NotEmpty(alone);
         Assert.Equal(alone, together);
     }
@@ -97,7 +97,7 @@ public sealed class CharacterTests : IDisposable
     {
         var close = Rig.Together(Person, [new Member(Partner, Person, Opposite with { Position = new Vector3(0, 0, -0.6f) })]);
         var walk = Animation.Parse("{ \"length\": 1, \"poses\": [{ \"at\": 0, \"parts\": { \"LowerTorso\": { \"move\": [0, 0, -2] } } }, { \"at\": 1, \"parts\": { \"LowerTorso\": {} } }] }", "walk").Play("walk", close);
-        Assert.Contains(new MotionCheck(walk, Library.Limits).Run(), f => f.Kind == "through" && f.Text.Contains("Partner "));
+        Assert.Contains(new MotionCheck(walk).Run(), f => f.Kind == "through" && f.Text.Contains("Partner "));
     }
 
     [PersonFact]

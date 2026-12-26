@@ -88,9 +88,9 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal((0.7, "New"), (take.Length, take.Title));
         Assert.NotNull(take.Floor);
         Assert.Empty(take.Pose(0.3));
-        var finding = Assert.Single(new MotionCheck(take, library.Limits).Run());
-        Assert.StartsWith("The blade in RightHand goes", finding.Text);
-        Assert.Empty(new MotionCheck(take with { Body = Data.R15 }, library.Limits).Run());
+        var finding = Assert.Single(new MotionCheck(take).Run());
+        Assert.StartsWith("The tip side of Sword goes", finding.Text);
+        Assert.Empty(new MotionCheck(take with { Body = Data.R15 }).Run());
         Assert.Throws<ProjectProblem>(() => project.AddMove(empty with { Name = "Bad", Length = 0 }));
         Assert.Throws<ProjectProblem>(() => project.AddMove(empty));
         Assert.Single(project.FindMoves());

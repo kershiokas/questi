@@ -200,7 +200,7 @@ Assert.Contains(take.Targets(0.6), t => t.Point == "inner side of LeftHand" && V
         return new Animation(1.2, [Arms(0, 0), Arms(1.2, 15)], Objects: holds, Reach: reach);
     }
 
-    private static IReadOnlyList<Finding> Run(Take take) => new MotionCheck(take, JointLimits.None).Run();
+    private static IReadOnlyList<Finding> Run(Take take) => new MotionCheck(take).Run();
 
     private static Xf Palm(Take take, string hand, double time) => take.Place(time)[hand] * new Anatomy(Data.R15).InnerSideOf(hand);
 

@@ -43,7 +43,7 @@
           </StackPanel>
           <StackPanel>
             <TextBlock Classes="heading" Text="BODIES" />
-            <StackPanel x:Name="DraftBodies" Spacing="4" />
+            <WrapPanel x:Name="DraftBodies" ItemSpacing="4" LineSpacing="4" />
           </StackPanel>
           <StackPanel Spacing="8">
             <TextBlock x:Name="DraftProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
@@ -63,6 +63,12 @@
           <StackPanel>
             <TextBlock Classes="heading" Text="MOVES" />
             <StackPanel x:Name="MoveList" Spacing="4" />
+          </StackPanel>
+          <StackPanel x:Name="BaseChanged" Spacing="4" IsVisible="False">
+            <TextBlock Classes="heading" Text="BASE CHANGED" Margin="0" />
+            <TextBlock x:Name="BaseChanges" TextWrapping="Wrap" />
+            <TextBlock x:Name="BaseFindings" TextWrapping="Wrap" FontSize="12" Foreground="#FFC36B" />
+            <Button x:Name="BaseSeen" Classes="small" Background="{StaticResource Raised}" Content="MARK AS SEEN" />
           </StackPanel>
           <StackPanel>
             <TextBlock Classes="heading" Text="VERSIONS" />
@@ -93,17 +99,21 @@
 
     <Panel Grid.Row="1" Grid.Column="1">
       <app:Viewport x:Name="View" />
-      <StackPanel x:Name="ViewButtons" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16,16,16,12" />
+      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="16,16,16,12">
+        <Button x:Name="ZoomButton" Content="ZOOM" Margin="0,0,12,0" />
+        <StackPanel x:Name="ViewButtons" Orientation="Horizontal" Spacing="4" />
+      </StackPanel>
       <StackPanel x:Name="DrawBar" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16" Spacing="4" IsVisible="False">
-        <StackPanel x:Name="ToolRow" Orientation="Horizontal" Spacing="4">
+        <WrapPanel x:Name="ToolRow" ItemSpacing="4" LineSpacing="4">
           <Button x:Name="DrawButton" Content="DRAW" />
           <Button x:Name="ObjectsButton" Content="OBJECTS" />
           <Button x:Name="CharactersButton" Content="CHARACTERS" />
           <Button x:Name="TuneButton" Content="ADJUST" />
           <Button x:Name="SetupButton" Content="SETUP" />
           <Button x:Name="LayersButton" Content="LAYERS" />
+          <Button x:Name="PosesButton" Content="POSES" />
           <StackPanel x:Name="ToolButtons" Orientation="Horizontal" Spacing="4" IsVisible="False" />
-        </StackPanel>
+        </WrapPanel>
         <StackPanel x:Name="SketchBar" Orientation="Horizontal" Spacing="4" IsVisible="False">
           <StackPanel x:Name="SketchButtons" Orientation="Horizontal" Spacing="4" />
           <Button x:Name="UndoStroke" Content="UNDO" />
@@ -156,7 +166,9 @@
               <TextBlock Classes="heading" Text="NAME" />
               <TextBox x:Name="CharacterName" MaxLength="24" />
             </StackPanel>
-            <WrapPanel x:Name="CharacterBodies" ItemSpacing="4" LineSpacing="4" />
+            <ScrollViewer MaxHeight="210">
+              <WrapPanel x:Name="CharacterBodies" ItemSpacing="4" LineSpacing="4" />
+            </ScrollViewer>
             <TextBlock x:Name="CharacterProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
           </StackPanel>
         </Border>
@@ -166,7 +178,12 @@
               <TextBlock Classes="heading" Text="BODY" />
               <Button x:Name="SetupFit" Content="SIZE AND FRONT" />
             </StackPanel>
-            <StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button x:Name="SetupPoints" Content="POINTS" />
+              <Button x:Name="SetupLimits" Content="LIMITS" />
+            </StackPanel>
+            <app:LimitPanel x:Name="Limits" IsVisible="False" />
+            <StackPanel x:Name="LimbPage">
               <TextBlock Classes="heading" Text="LIMB" />
               <TextBlock x:Name="LimbTitle" TextWrapping="Wrap" />
               <StackPanel x:Name="LimbForm" Margin="0,8,0,0">
@@ -174,7 +191,7 @@
                 <TextBox x:Name="LimbName" />
               </StackPanel>
             </StackPanel>
-            <StackPanel>
+            <StackPanel x:Name="PointPage">
               <TextBlock Classes="heading" Text="POINTS" />
               <ScrollViewer MaxHeight="130">
                 <StackPanel x:Name="PointList" Spacing="4" />
@@ -208,14 +225,38 @@
               <Slider x:Name="LayerNumber" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1" />
             </StackPanel>
             <StackPanel Spacing="4">
-              <TextBlock Classes="heading" Text="SHOWN OVER" Margin="0" />
+              <TextBlock Classes="heading" Text="OVER" Margin="0" />
               <ComboBox x:Name="LayerOver" HorizontalAlignment="Stretch" />
+              <StackPanel x:Name="LayerModes" Orientation="Horizontal" Spacing="4">
+                <Button x:Name="LayerOverride" Classes="small" Background="{StaticResource Raised}" Content="OVERRIDE" ToolTip.Tip="Replaces the move below" />
+                <Button x:Name="LayerAdditive" Classes="small" Background="{StaticResource Raised}" Content="ADDITIVE" ToolTip.Tip="Adds to the move below" />
+              </StackPanel>
+              <TextBlock x:Name="LayerNext" Text="From the next version on" FontSize="12" Foreground="#FFC36B" IsVisible="False" />
+              <Button x:Name="LayerMerge" Classes="small" Background="{StaticResource Raised}" Content="MERGE LAYERS" ToolTip.Tip="One animation with the moves below, as a new version" />
             </StackPanel>
             <StackPanel Spacing="4">
               <TextBlock x:Name="LayerSetBy" FontSize="12" Foreground="{StaticResource Quiet}" />
               <Button x:Name="LayerByAi" Classes="small" Background="{StaticResource Raised}" Content="LET THE AI CHOOSE" />
             </StackPanel>
             <TextBlock x:Name="LayerProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
+          </StackPanel>
+        </Border>
+        <Border x:Name="PoseBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12" Width="250" HorizontalAlignment="Left" IsVisible="False">
+          <StackPanel Spacing="12">
+            <StackPanel>
+              <TextBlock Classes="heading" Text="READY" />
+              <TextBlock x:Name="PosesEmpty" Text="No poses yet." Foreground="{StaticResource Quiet}" />
+              <ScrollViewer MaxHeight="280">
+                <WrapPanel x:Name="PoseTiles" ItemSpacing="4" LineSpacing="4" />
+              </ScrollViewer>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Classes="heading" Text="NEW" Margin="0" />
+              <TextBlock x:Name="PoseParts" TextWrapping="Wrap" />
+              <TextBox x:Name="PoseName" PlaceholderText="Name" MaxLength="40" />
+              <Button x:Name="PoseSave" Classes="main" Content="SAVE POSE" Margin="0,4,0,0" />
+              <TextBlock x:Name="PoseProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
+            </StackPanel>
           </StackPanel>
         </Border>
         <Border x:Name="TuneBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12" Width="250" HorizontalAlignment="Left" IsVisible="False">
@@ -260,6 +301,7 @@
             <Button x:Name="BackButton" Content="1 FRAME BACK" />
             <Button x:Name="ForwardButton" Content="1 FRAME ON" />
             <Button x:Name="LoopButton" Content="LOOP" />
+            <Button x:Name="StillButton" Content="IN PLACE" IsVisible="False" />
           </StackPanel>
           <TextBlock x:Name="Clock" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
@@ -318,6 +360,7 @@
                 <TextBlock Classes="label" Text="Length in seconds" />
                 <TextBox x:Name="NewLength" PlaceholderText="AUTO" Width="110" HorizontalAlignment="Left" />
               </StackPanel>
+              <app:EngineChoice x:Name="NewEngine" />
               <StackPanel x:Name="PlaceChoice">
                 <TextBlock Classes="label" Text="Saved in" />
                 <Grid ColumnDefinitions="*,Auto">
@@ -337,20 +380,45 @@
             <TextBlock Classes="label" Text="Name" />
             <TextBox x:Name="BodyName" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="14">
-            <StackPanel>
-              <TextBlock Classes="label" Text="Height" />
-              <TextBox x:Name="BodyHeight" Width="110" />
-            </StackPanel>
-            <StackPanel>
-              <TextBlock Classes="label" Text="Front" />
-              <Button x:Name="BodyTurn" Content="TURN" />
-            </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="Height" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+              <Slider x:Name="BodySize" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" VerticalAlignment="Center" />
+              <TextBox x:Name="BodyHeight" Grid.Column="1" Width="110" VerticalAlignment="Center" />
+            </Grid>
+          </StackPanel>
+          <StackPanel HorizontalAlignment="Left">
+            <TextBlock Classes="label" Text="Front" />
+            <Button x:Name="BodyTurn" Content="TURN" />
           </StackPanel>
           <TextBlock x:Name="BodyProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
           <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
             <Button x:Name="BodyCancel" Content="CANCEL" />
             <Button x:Name="BodySave" Classes="main" Content="IMPORT" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border x:Name="MainBodyDialog" Classes="dialog" Width="560" MaxHeight="640" IsVisible="False">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Main body" FontSize="20" Margin="0,0,0,14" />
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="MainBodyNone" Content="NONE" />
+            <Button x:Name="MainBodyCancel" Content="CANCEL" />
+          </StackPanel>
+          <ScrollViewer>
+            <WrapPanel x:Name="MainBodies" ItemSpacing="4" LineSpacing="4" />
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+      <Border x:Name="EngineDialog" Classes="dialog" Width="560" IsVisible="False">
+        <StackPanel Spacing="14">
+          <TextBlock Text="Engine" FontSize="20" />
+          <app:EngineChoice x:Name="ProjectEngine" />
+          <TextBlock x:Name="EngineNote" Text="Changes the jumps and throws of all moves in this project." TextWrapping="Wrap" FontSize="12" />
+          <TextBlock x:Name="EngineProblem" TextWrapping="Wrap" Foreground="#FF8A8C" IsVisible="False" />
+          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+            <Button x:Name="EngineCancel" Content="CANCEL" />
+            <Button x:Name="EngineSave" Classes="main" Content="SAVE" />
           </StackPanel>
         </StackPanel>
       </Border>
@@ -385,7 +453,12 @@
             <Button x:Name="WithTravel" Content="WITH TRAVEL" />
             <Button x:Name="InPlace" Content="IN PLACE" />
           </StackPanel>
+          <StackPanel x:Name="MergeButtons" Orientation="Horizontal" Spacing="4">
+            <Button x:Name="OwnParts" Content="OWN PARTS" ToolTip.Tip="Only the parts the move uses" />
+            <Button x:Name="MergeLayers" Content="MERGE LAYERS" ToolTip.Tip="One animation with the moves below" />
+          </StackPanel>
           <TextBlock x:Name="ExportText" TextWrapping="Wrap" />
+          <TextBlock x:Name="ExportWarning" TextWrapping="Wrap" Foreground="#FFC36B" IsVisible="False" />
           <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
             <Button x:Name="ExportClose" Content="CLOSE" />
             <Button x:Name="ExportNow" Classes="main" Content="EXPORT" />

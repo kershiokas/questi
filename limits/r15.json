@@ -1,12 +1,13 @@
 {
   "name": "R15",
+  "forOldVersions": true,
   "parts": {
-    "UpperArm": { "bend": [-70, 180], "side": [-50, 170], "twist": [-120, 120] },
-    "LowerArm": { "bend": [-5, 150], "side": [-15, 15], "twist": [-90, 90] },
-    "Hand": { "bend": [-90, 80], "side": [-40, 40], "twist": [-60, 60] },
-    "UpperLeg": { "bend": [-45, 125], "side": [-30, 60], "twist": [-45, 45] },
-    "LowerLeg": { "bend": [-150, 5], "side": [-10, 10], "twist": [-20, 20] },
-    "Foot": { "bend": [-55, 55], "side": [-25, 25], "twist": [-30, 30] },
+    "LeftUpperArm": { "bend": [-70, 180], "side": [-50, 170], "twist": [-120, 120] },
+    "LeftLowerArm": { "bend": [-5, 150], "side": [-15, 15], "twist": [-90, 90] },
+    "LeftHand": { "bend": [-90, 80], "side": [-40, 40], "twist": [-60, 60] },
+    "LeftUpperLeg": { "bend": [-45, 125], "side": [-30, 60], "twist": [-45, 45] },
+    "LeftLowerLeg": { "bend": [-150, 5], "side": [-10, 10], "twist": [-20, 20] },
+    "LeftFoot": { "bend": [-55, 55], "side": [-25, 25], "twist": [-30, 30] },
     "Head": { "bend": [-60, 60], "side": [-45, 45], "twist": [-80, 80] },
     "UpperTorso": { "bend": [-40, 80], "side": [-40, 40], "twist": [-60, 60] }
   }

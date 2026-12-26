@@ -6,11 +6,13 @@ public partial class MainWindow
 {
     private const uint UsedColor = 0xFF4FC3F7;
     private const string Nothing = "NOTHING";
+    private const string OnlyNewest = "Only the newest version can be changed.";
 
     private bool _layering;
     private bool _fillingLayers;
     private DateTime _layersSeen;
     private Layering _layers = Layering.None;
+    private Layering _layersShown = Layering.None;
     private IReadOnlyList<Move> _below = [];
     private (Take Of, Take Shown)? _shown;
 
@@ -37,7 +39,10 @@ public partial class MainWindow
     private void PrepareLayers()
     {
         LayersButton.Click += (_, _) => SetLayering(!_layering);
-        LayerWhole.Click += (_, _) => ChangeLayers(l => l with { Parts = null, Over = null });
+        LayerWhole.Click += (_, _) => ChangeLayers(WithWholeBody);
+        LayerOverride.Click += (_, _) => ChangeLayers(l => l with { Additive = false });
+        LayerAdditive.Click += (_, _) => ChangeLayers(l => l with { Additive = true });
+        LayerMerge.Click += (_, _) => MergeTheLayers();
         LayerByAi.Click += (_, _) =>
         {
             _move!.LetTheAiChooseLayers();
@@ -52,7 +57,7 @@ public partial class MainWindow
         {
             if (_fillingLayers || LayerOver.SelectedIndex < 0) return;
             var over = LayerOver.SelectedIndex == 0 ? null : Path.GetFileName(_below[LayerOver.SelectedIndex - 1].Folder);
-            if (over != _layers.Over) ChangeLayers(l => l with { Over = over });
+            if (over != _layers.Over) ChangeLayers(l => l with { Over = over, Additive = over is not null && (l.Additive || l.Parts is null) });
         };
     }
 
@@ -67,6 +72,7 @@ public partial class MainWindow
             SetDrawing(false);
             SetPlacing(false);
             SetCasting(false);
+            SetPosing(false);
             ChoosePart(null);
         }
         _layering = layering;
@@ -80,12 +86,19 @@ public partial class MainWindow
     {
         if (!_layering) return false;
         if (part is not null && !part.StartsWith("object on "))
-            ChangeLayers(l => l.With(part, View.Adding, _take!.Body, new Anatomy(_take.Body)) is var changed && changed.Parts is null ? changed with { Over = null } : changed);
+            ChangeLayers(l => l.With(part, View.Adding, _take!.Body, new Anatomy(_take.Body)) is var changed && changed.Parts is null ? WithWholeBody(changed) : changed);
         return true;
     }
 
+    private static Layering WithWholeBody(Layering layers) => layers with { Parts = null, Over = layers.Additive ? layers.Over : null };
+
     private void ChangeLayers(Func<Layering, Layering> change)
     {
+        if (_version != _latest)
+        {
+            Tell(LayerProblem, OnlyNewest);
+            return;
+        }
         try
         {
             _move!.ChangeLayering(_library, change, false);
@@ -96,6 +109,7 @@ public partial class MainWindow
             Tell(LayerProblem, problem.Message);
         }
         ReadLayers();
+        ShowMovesIfChanged();
     }
 
     private void ReadLayers()
@@ -104,16 +118,18 @@ public partial class MainWindow
         _layersSeen = _move!.LayeringChanged;
         try
         {
-            _layers = _move.ReadLayering();
+            _layersShown = _move.LayeringOf(_version);
+            _layers = _version == _latest ? _move.ReadLayering() : _layersShown;
             _below = _layering ? _move.MovesBelow(_library) : [];
         }
         catch (Exception problem) when (IsExpected(problem))
         {
-            _layers = Layering.None;
+            _layers = _layersShown = Layering.None;
             Tell(LayerProblem, problem.Message);
         }
         if (_take is not null)
         {
+            _take = _take with { Layers = _layersShown };
             var (time, playing) = (_playback.Time, _playback.Playing);
             _playback.Restart(Shown!);
             _playback.Seek(time);
@@ -125,7 +141,8 @@ public partial class MainWindow
 
     private void FillLayers()
     {
-        InLayer.Text = _layers.IsUsual ? "Whole body" : $"{(_layers.Parts is { } used ? string.Join(", ", used) : "Whole body")}\nLayer {_layers.Layer}{(_layers.Over is { } over ? $", over {over.Replace('_', ' ')}" : "")}";
+        var isNext = !_layers.MeansTheSameAs(_layersShown);
+        InLayer.Text = InWords(_layersShown) + (isNext ? $"\nNext version: {(_layers.Additive ? $"added to {_layers.Over!.Replace('_', ' ')}" : "not additive")}" : "");
         View.Tints = _layering ? (_layers.Parts ?? _take?.Body.Joints.Select(j => j.Part) ?? []).ToDictionary(p => p, _ => UsedColor) : _settingUp ? View.Tints : null;
         if (!_layering) return;
         _fillingLayers = true;
@@ -135,10 +152,42 @@ public partial class MainWindow
         LayerText.Text = $"LAYER: {_layers.Layer} OF {Layering.Highest}";
         LayerOver.ItemsSource = _below.Select(m => m.Description.Name).Prepend(Nothing).ToList();
         LayerOver.SelectedIndex = 1 + _below.ToList().FindIndex(m => Path.GetFileName(m.Folder) == _layers.Over);
-        LayerOver.IsEnabled = _layers.Parts is not null;
-        LayerSetBy.Text = _layers.ByAi ? "The AI may change this" : "Set by you, the AI keeps it";
-        LayerByAi.IsVisible = !_layers.ByAi;
+        LayerModes.IsVisible = _layers.Over is not null;
+        LayerOverride.Classes.Set("chosen", !_layers.Additive);
+        LayerAdditive.Classes.Set("chosen", _layers.Additive);
+        LayerNext.IsVisible = isNext;
+        LayerMerge.IsVisible = _version == _latest && _layersShown.Over is not null;
+        LayerNumber.IsEnabled = LayerOver.IsEnabled = LayerWhole.IsEnabled = LayerModes.IsEnabled = _version == _latest;
+        LayerSetBy.Text = _version != _latest ? $"Version {_version} of {_latest}" : _layers.ByAi ? "The AI may change this" : "Set by you, the AI keeps it";
+        LayerByAi.IsVisible = !_layers.ByAi && _version == _latest;
         _fillingLayers = false;
+    }
+
+    private static string InWords(Layering layers) => layers.IsUsual ? "Whole body"
+        : $"{(layers.Parts is { } used ? string.Join(", ", used) : "Whole body")}\nLayer {layers.Layer}{(layers.Over is { } over ? $", {(layers.Additive ? "added to" : "over")} {over.Replace('_', ' ')}" : "")}";
+
+    private async void MergeTheLayers()
+    {
+        var (move, library) = (_move!, _library);
+        LayerMerge.IsEnabled = false;
+        try
+        {
+            await Task.Run(() => move.MergeLayers(library));
+        }
+        catch (Exception problem) when (IsExpected(problem))
+        {
+            Tell(LayerProblem, problem.Message);
+            return;
+        }
+        finally
+        {
+            LayerMerge.IsEnabled = true;
+        }
+        if (_move?.Folder != move.Folder) return;
+        Tell(LayerProblem, null);
+        ReadObjects();
+        FollowVersions(true);
+        ShowMovesIfChanged();
     }
 
     private void FollowLayers()

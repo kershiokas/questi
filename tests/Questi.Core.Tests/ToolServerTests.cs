@@ -10,7 +10,7 @@ public sealed class ToolServerTests : IAsyncLifetime
 {
     private static readonly string[] Names =
     [
-        "add_move", "compare", "export", "get_animation", "how_to_animate", "list_moves", "look", "look_at_reference",
+        "add_move", "change_animation", "compare", "export", "get_animation", "how_to_animate", "list_bodies", "list_moves", "list_poses", "look", "look_at_reference",
         "measure", "read_comments", "reply", "save_version", "set_layer", "try_animation",
     ];
 
@@ -78,7 +78,7 @@ public sealed class ToolServerTests : IAsyncLifetime
             Arguments = ["mcp"],
         }));
         var names = (await client.ListToolsAsync()).Select(t => t.Name).Order(StringComparer.Ordinal);
-        Assert.Equal(Names.Concat(["import_animation", "import_body", "set_body"]).Order(StringComparer.Ordinal), names);
+        Assert.Equal(Names.Concat(["add_project", "import_animation", "import_body", "set_body", "set_limits", "set_main_body"]).Order(StringComparer.Ordinal), names);
     }
 
     [Fact]
@@ -117,6 +117,30 @@ public sealed class ToolServerTests : IAsyncLifetime
     }
 
     [PersonFact]
+    public async Task ASmallChangeGoesOnWithTheNewestStateAndKeepsTheRest()
+    {
+        await Call("try_animation", ("move", "kick"), ("animation", Raised("RightUpperLeg", "bend")));
+        await Call("save_version", ("move", "kick"), ("by", "Test"), ("changes", "Higher"));
+        var last = _kick.ReadVersion(2)!.Poses[^1];
+        var change = JsonSerializer.Deserialize<JsonElement>($$"""{ "poses": [ { "at": {{last.At.ToString(System.Globalization.CultureInfo.InvariantCulture)}}, "parts": { "RightUpperLeg": { "side": 7 } } } ] }""");
+        var changed = await Call("change_animation", ("move", "kick"), ("change", change));
+        Assert.Contains("made from version 2", Said(changed));
+        Assert.Contains("RightUpperLeg: side 0 to 7", Said(changed));
+        Assert.Contains("0 problems", Said(changed));
+        Assert.Single(changed.Content.OfType<ImageContentBlock>());
+        Assert.Equal(last.Parts!["RightUpperLeg"] with { Side = 7 }, _kick.ReadDraft().Poses[^1].Parts!["RightUpperLeg"]);
+        await ExpectMistake("same as what is there", "change_animation", ("move", "kick"), ("change", change));
+        await ExpectMistake("RightLeg", "change_animation", ("move", "kick"), ("change", JsonSerializer.Deserialize<JsonElement>("""{ "poses": [ { "at": 0, "parts": { "RightLeg": { "bend": 3 } } } ] }""")));
+        Assert.Contains("The draft of Kick was changed", Said(await Call("change_animation", ("move", "kick"), ("change", """{ "loop": true }"""))));
+        Assert.True(_kick.ReadDraft() is { Loop: true } both && both.Poses[^1].Parts!["RightUpperLeg"].Side == 7);
+        File.SetLastWriteTimeUtc(_kick.DraftPath, DateTime.UtcNow.AddHours(-1));
+        Assert.Contains("newer than the last draft", Said(await Call("change_animation", ("move", "kick"), ("change", """{ "delays": { "Head": 0.02 } }"""))));
+        Assert.False(_kick.ReadDraft().Loop);
+        Assert.Contains("made from version 2", Said(await Call("change_animation", ("move", "kick"), ("change", """{ "loop": true }"""), ("fresh", true))));
+        Assert.Null(_kick.ReadDraft().Delays);
+    }
+
+    [PersonFact]
     public async Task AnObjectChangesHandsThroughTheTools()
     {
         _kick.ChangeObjects(Library.Load(), o => o.Add("Sword", "RightHand", Xf.Identity));
@@ -146,7 +170,8 @@ public sealed class ToolServerTests : IAsyncLifetime
         await ExpectMistake("\"at\" must stay", "look", ("move", "kick"), ("at", new[] { 9.0 }));
         await ExpectMistake("no comment 7", "reply", ("move", "kick"), ("comment", 7), ("text", "Done"));
         await ExpectMistake("has not sent it", "reply", ("move", "kick"), ("comment", 3), ("text", "Done"));
-        await ExpectMistake("already has a move", "add_move", ("name", "Kick"));
+        await ExpectMistake("already has a move", "add_move", ("name", "Kick"), ("body", "Male"));
+        await ExpectMistake("Which body? Add", "add_move", ("name", "Jump"));
         await ExpectMistake("\"move\" is missing", "look");
         await ExpectMistake("\"view\" is not known", "look", ("move", "kick"), ("view", "right"));
         await ExpectMistake("\"by\" is missing", "save_version", ("move", "kick"), ("changes", "Nothing"));
@@ -158,8 +183,8 @@ public sealed class ToolServerTests : IAsyncLifetime
     [PersonFact]
     public async Task TheAiKnowsWhetherTheLengthIsItsOwnChoice()
     {
-        await Call("add_move", ("name", "Free"));
-        await Call("add_move", ("name", "Fixed"), ("length", 0.7));
+        await Call("add_move", ("name", "Free"), ("body", "Male"));
+        await Call("add_move", ("name", "Fixed"), ("body", "Male"), ("length", 0.7));
         Assert.Contains("yours to decide", Said(await Call("get_animation", ("move", "free"))));
         Assert.Contains("the user wants 0.7 s", Said(await Call("get_animation", ("move", "fixed"))));
         Assert.DoesNotContain("Length:", Said(await Call("get_animation", ("move", "kick"))));

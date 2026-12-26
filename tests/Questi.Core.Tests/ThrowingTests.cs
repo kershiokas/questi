@@ -112,7 +112,7 @@ public sealed class ThrowingTests
     [PersonFact]
     public void TheCheckSeesAHandThatDoesNotThrowAndAnObjectThatFliesThroughThings()
     {
-        IEnumerable<Finding> Run(Animation animation) => new MotionCheck(animation.Play("T", With(Data.R15, "RightHand", Round)), JointLimits.None).Run();
+        IEnumerable<Finding> Run(Animation animation) => new MotionCheck(animation.Play("T", With(Data.R15, "RightHand", Round))).Run();
         Assert.Contains(Run(Moving(Data.R15, [new ObjectHold(Ball, 0.3, Flight: true), new ObjectHold(Ball, 0.7, "LeftHand")])), f => f.Kind == "object" && f.Text.Contains("that way. Swing it"));
         Assert.DoesNotContain(Run(Swinging([new ObjectHold(Ball, 0.3, Flight: true)])), f => f.Text.Contains("that way. Swing it"));
         Assert.Contains(Run(Moving(Data.R15, [new ObjectHold(Ball, 0, Flight: true, Place: [0, 0, 5], Height: 0.2), new ObjectHold(Ball, 0.4, Place: [0, 0, -5])])), f => f.Kind == "through" && f.Text.Contains("flies"));
@@ -127,8 +127,9 @@ public sealed class ThrowingTests
         var body = With(Data.R15, "RightHand", round);
         var shape = new ObjectShape(body.Objects[0], body);
         foreach (var turn in new[] { 0, 0.4f, 0.8f }) Assert.InRange(shape.LowestAt(new Xf(Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitX, turn))), -1.01f, -0.97f);
-        Assert.Equal(0, shape.Into(new Xf(new Vector3(1.4f, 1.4f, 0), Quaternion.Identity), Xf.Identity, Vector3.One));
-        Assert.InRange(shape.Into(new Xf(new Vector3(1.2f, 0, 0), Quaternion.Identity), Xf.Identity, Vector3.One), 0.27f, 0.31f);
+        var (solid, cube) = (new ObjectSolid(body.Objects[0], body), PartShape.OfBox(Vector3.One));
+        Assert.Equal(0, solid.Into(new Xf(new Vector3(1.4f, 1.4f, 0), Quaternion.Identity), Xf.Identity, cube));
+        Assert.InRange(solid.Into(new Xf(new Vector3(1.2f, 0, 0), Quaternion.Identity), Xf.Identity, cube), 0.27f, 0.31f);
         var take = Swinging([new ObjectHold("Globe", 0.3, Flight: true)]).Play("T", body);
         Assert.InRange(Object(take, "Globe", 1.5).Position.Y, -2.03f, -1.97f);
     }

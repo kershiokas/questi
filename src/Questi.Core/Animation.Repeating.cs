@@ -109,7 +109,7 @@ public sealed partial record Animation
         var sources = followers.SelectMany(f => f.Parts.Where(p => own.ContainsKey(p.Key)).Select(p => (Part: p.Value, Of: p.Key, Follower: f))).ToDictionary(p => p.Part);
         double[] Wanted(string part, double time) => sources.TryGetValue(part, out var s) ? s.Follower.Values(own[s.Of].At(time - s.Follower.Later)) : own[part].At(time);
 
-        var held = AllHeld(anatomy, TravelOf(body, FreePose(new BodyAngles(body))));
+        var held = AllHeld(anatomy, TravelOf(body, FreePose(new BodyAngles(WithOwnAngles(body)))));
         var delays = new Dictionary<string, double>(Delays ?? new Dictionary<string, double>());
         foreach (var (part, of, _) in sources.Values)
             if (delays.TryGetValue(of, out var delay)) delays.TryAdd(part, delay);

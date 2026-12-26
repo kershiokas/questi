@@ -120,7 +120,7 @@ public class AnatomyTests
     public void AGoodLimbIsWatchedFromEndToEnd()
     {
         Take Hand(double bend) => new Animation(1, [new KeyPose(0, Parts: new Dictionary<string, PartPose> { ["RightHand"] = new(bend) })]).Play("T", Data.R15);
-        IEnumerable<Finding> Changed(Target target) => new MotionCheck(Hand(30), JointLimits.None, [(new GoodPart(1, 1, target, "", default), Hand(0))]).Run().Where(f => f.Kind == "good");
+        IEnumerable<Finding> Changed(Target target) => new MotionCheck(Hand(30), [(new GoodPart(1, 1, target, "", default), Hand(0))]).Run().Where(f => f.Kind == "good");
         Assert.Empty(Changed(new Target("RightUpperArm", null, null)));
         Assert.Equal("RightHand", Assert.Single(Changed(new Target("RightUpperArm", null, null) { Parts = new Anatomy(Data.R15).LimbOf("RightUpperArm") })).Part);
     }

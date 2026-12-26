@@ -1,0 +1,7 @@
+[
+  { "name": "Unity", "unit": "unit", "meters": 1, "realGravity": 9.81, "gravity": 9.81 },
+  { "name": "Blender", "unit": "unit", "meters": 1, "realGravity": 9.81, "gravity": 9.81 },
+  { "name": "Roblox", "unit": "stud", "meters": 0.28, "realGravity": 35, "gravity": 196.2 },
+  { "name": "Unreal", "unit": "unit", "meters": 0.01, "realGravity": 980, "gravity": 980 },
+  { "name": "Godot", "unit": "unit", "meters": 1, "realGravity": 9.8, "gravity": 9.8 }
+]

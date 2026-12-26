@@ -82,7 +82,7 @@ public sealed partial class Commands
         var project = NeedProject(args);
         var move = NeedMove(project, args);
         if (!args.Has("ref")) throw new Mistake($"Which reference? Add {args.Say("ref")} with its number. {speech.ListsReferences}");
-        var take = PlayWanted(move, args);
+        var take = move.Shown(library, PlayWanted(move, args));
         var reference = project.ReadReferences().Find(args.Whole("ref", 0, 1, int.MaxValue));
         var times = args.List("at") is { } exact ? ReadMoments(args, exact, project.OpenSource(reference), Comparison.MostFrames) : reference.Frames.Take(Comparison.MostFrames).ToList();
         var view = Arguments.Pick(View.All, v => v.Name, args.Text("view") ?? "right", "view");

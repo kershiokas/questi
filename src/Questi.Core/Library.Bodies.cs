@@ -71,7 +71,29 @@ public sealed partial record Library
         if (degrees == setup.Turn && scale == (setup.Scale ?? 1)) return (this, body);
         if (MovesWith(body.Name) is { Count: > 0 } users)
             throw new ProjectProblem($"{body.Name} is used by {string.Join(", ", users.Take(3))}{(users.Count > 3 ? $" and {users.Count - 3} more" : "")}. Import the file again under another name to change it.");
-        var library = SaveSetup(body, setup.Fitted(degrees, scale));
+        var library = Store(file, setup.Fitted(degrees, scale));
+        return (library, library.BodyCalled(body.Name));
+    }
+
+    public (Library Library, Rig Body) LimitJoints(Rig body, IReadOnlyDictionary<string, WrittenLimit?> changes)
+    {
+        var file = body.Source ?? throw new ProjectProblem($"{body.Name} has no file.");
+        var (anatomy, known) = (new Anatomy(body), body.Joints.Select(j => j.Part).ToHashSet());
+        var setup = Setup.Read(file);
+        var limits = (setup.Limits ?? body.ReadyLimits.Write(body)).ToDictionary();
+        var done = new Dictionary<string, WrittenLimit?>();
+        foreach (var (part, limit) in changes)
+        {
+            if (!known.Contains(part)) throw new ProjectProblem($"{body.Name} has no joint \"{part}\". It has: {string.Join(", ", known)}.");
+            var read = limit?.Read(part);
+            var twin = anatomy.TwinOf(part);
+            if (twin is not null && done.TryGetValue(twin, out var other) && other?.Read(twin) != read) throw new ProjectProblem($"{part} and {twin} are a pair and share one limit. Name only one of them.");
+            done[part] = limit;
+            limits.Remove(part);
+            if (twin is not null) limits.Remove(twin);
+            if (limit is not null) limits[part] = limit;
+        }
+        var library = Store(file, setup with { Limits = limits });
         return (library, library.BodyCalled(body.Name));
     }
 
@@ -92,12 +114,11 @@ public sealed partial record Library
 
     public Library WithFreshBodies()
     {
-        var fresh = ReadBodies(Folder, []).Select(b => b with { Limits = Limits }).ToList();
-        return this with { Bodies = fresh };
+        return this with { Bodies = ReadBodies(Folder, ReadyLimits, ReadyPoses, []) };
     }
 
-    private static List<Rig> ReadBodies(string folder, List<string> problems) =>
-        ReadAll(Path.Combine(folder, BodiesFolder), [".json", .. BodyEndings], path => WithSetup(LoadBody(path), problems), problems);
+    private static List<Rig> ReadBodies(string folder, IReadOnlyList<ReadyLimits> ready, IReadOnlyList<ReadyPoses> poses, List<string> problems) =>
+        ReadAll(Path.Combine(folder, BodiesFolder), [".json", .. BodyEndings], path => WithSetup(LoadBody(path), ready, poses, problems), problems);
 
     private static Rig LoadRig(string path)
     {

@@ -4,10 +4,13 @@ namespace Questi.Cli;
 
 public sealed partial class Commands
 {
+    private static readonly IReadOnlyList<View> UsualViews = new[] { "front", "right", "top" }.Select(n => View.All.First(v => v.Name == n)).ToList();
+
     public Answer Info(Arguments args)
     {
         if (args.Words.Count == 0 && !args.Has("project") && FindProject(args) is null) return ListEverything(args);
         var (take, body, move) = ChooseTake(args);
+        take = move.Shown(library, take);
         var comment = ChooseComment(args, move);
         var times = ChooseTimes(args, take, 8, comment);
         var summary = Summary.Of(take, times);
@@ -47,6 +50,7 @@ public sealed partial class Commands
         say.Line($"Length: {take.Length:0.000} s at {Take.FrameRate:0} frames per second");
         foreach (var repeat in take.Repeats) say.Line($"Repeat: {repeat.InWords}");
         if (take.Loops) say.Line("Loops: its end runs into its start");
+        if (Travel.OfRound(take) is { } travel) say.Line($"Travels: {travel.InWords}");
         foreach (var stretch in take.Stretches) say.Line($"Stretch: {stretch.Name} from {stretch.From:0.000} to {stretch.To:0.000} s");
         foreach (var stand in take.Planted) say.Line($"Planted: {stand.Part} from {stand.From:0.000} to {stand.To:0.000} s{(stand.Toes ? ", on its toes" : "")}{(stand.Carries ? ", carries the body" : "")}");
         foreach (var hold in take.ObjectHolds) say.Line($"Object: {hold.Object} from {hold.From:0.000} s, {hold.InWords}");
@@ -57,7 +61,7 @@ public sealed partial class Commands
         foreach (var reach in take.Reaches)
         {
             var most = take.Times(Take.FrameRate).Where(t => t >= reach.From && t <= reach.To).Select(t => take.Missing(reach.Point, t)).DefaultIfEmpty().Max();
-            say.Line($"Reach: {reach.Point} from {reach.From:0.000} to {reach.To:0.000} s, {reach.InWords}{(reach.Carries ? ", carries the body" : "")}, {(most > MotionCheck.SmallMiss ? $"misses by up to {most:0.00}" : "gets there")}");
+            say.Line($"Reach: {reach.Point} from {reach.From:0.000} to {reach.To:0.000} s, {reach.InWords}{(reach.Carries ? ", carries the body" : "")}, {(most > MotionCheck.SmallMissOn(take.Body) ? $"misses by up to {most:0.00}" : "gets there")}");
         }
         foreach (var turn in take.Turns)
         {
@@ -69,6 +73,13 @@ public sealed partial class Commands
         say.Line();
         say.Line("Places, measured from the middle of the body: right, up, forward");
         WriteTable(say, times, summary.Tracks.Select(t => (t.Name, t.Places.Select(Place).ToList())).ToList());
+        if (args.Has("joints"))
+        {
+            say.Line();
+            say.Line("Where each joint turns, the same way");
+            var worlds = times.Select(take.Place).ToList();
+            foreach (var joint in take.Body.Joints) say.Indented($"{joint.Part}: {string.Join(" | ", worlds.Select(w => Place((w[joint.Parent] * joint.C0).Position)))}");
+        }
         say.Line();
         say.Line("Turned to its own left (minus is right) / leaned back (minus is forward), in degrees");
         WriteTable(say, times, summary.Facings.Select(f => (f.Part, f.LeftTurn.Zip(f.BackwardLean, (l, b) => $"{Math.Round(l) + 0.0:0} / {Math.Round(b) + 0.0:0}").ToList())).ToList());
@@ -102,7 +113,7 @@ public sealed partial class Commands
     {
         var (take, body, move) = ChooseTake(args);
         if (args.Has("loop")) take = take with { Loops = true };
-        var findings = FindMistakes(take, move);
+        var (findings, fromBase, below) = move.Check(library, take);
         if (args.Has("json"))
         {
             return new Answer
@@ -116,22 +127,32 @@ public sealed partial class Commands
                         level = f.Level.ToString().ToLowerInvariant(), f.Kind, f.Part,
                         from = Round(f.From), to = Round(f.To), worstAt = Round(f.WorstAt), amount = Round(f.Amount), f.Text,
                     }),
+                    fromBase = below is null ? null : new { move = below.Description.Name, findings = fromBase.Select(f => f.Text) },
                 },
             };
         }
         var say = new Answer();
         say.Line($"{take.Title}, {body}");
+        if (Travel.OfRound(take) is { } travel) say.Line($"Travels: {travel.InWords}");
         WriteFindings(say, findings);
+        WriteFromBase(say, fromBase, below);
+        if (!args.Has("draft") && !args.Has("version") && move.SinceBasesChanged(library) is { } after) WriteAfterChange(say, after);
+        foreach (var without in take.Body.Everyone.Select(m => m.Body).DistinctBy(b => b.Name).Where(b => b.Limits.IsEmpty)) say.Line(WithoutLimits(without));
         return say;
     }
 
-    private IReadOnlyList<Finding> FindMistakes(Take take, Move move) => FindMistakes(take.Only(move.ReadLayering().Parts), move.GoodParts(library));
-
-    private IReadOnlyList<Finding> FindMistakes(Take take, IReadOnlyList<(GoodPart Good, Take Then)> good)
+    private void WriteMistakes(Answer say, Take take, Move move)
     {
-        var parts = take.Used?.ToList();
-        var findings = new MotionCheck(take, library.Limits, good.Select(g => (g.Good, g.Then.Only(parts))).ToList()).Run();
-        return parts is null ? findings : findings.Where(f => parts.Contains(f.Part)).ToList();
+        var (findings, fromBase, below) = move.Check(library, take);
+        WriteFindings(say, findings);
+        WriteFromBase(say, fromBase, below);
+    }
+
+    private static void WriteFromBase(Answer say, IReadOnlyList<Finding> findings, Move? below)
+    {
+        if (below is null || findings.Count == 0) return;
+        say.Line($"Already in {below.Description.Name}, not caused here:");
+        foreach (var text in findings.Select(f => f.Text).Distinct()) say.Indented(text);
     }
 
     private static void WriteFindings(Answer say, IReadOnlyList<Finding> findings)
@@ -146,37 +167,51 @@ public sealed partial class Commands
     {
         var (take, body, move) = ChooseTake(args);
         var comment = ChooseComment(args, move);
-        var plain = !new[] { "at", "frames", "from", "to", "views", "cell", "close", "even", "trail" }.Any(args.Has);
+        var alone = move.Shown(library, take);
+        var plain = !new[] { "at", "frames", "from", "to", "views", "cell", "close", "even", "trail", "zoom" }.Any(args.Has);
         if (plain && comment?.Likeness is { } likeness)
-            return DrawComparison(args, move, take, comment.Target, likeness, args.Text("out") ?? DefaultPath(move, comment));
-        if (plain && comment?.Drawing is { } drawing) return RedrawDrawing(args, move, comment, drawing, take, body);
-        var times = ChooseTimes(args, take, 6, comment);
-        var views = (args.List("views") ?? ["front", "right", "top"]).Select(v => Arguments.Pick(View.All, a => a.Name, v, "view")).ToList();
-        if (views.Count == 0) throw new Mistake($"{args.Say("views")} needs at least one name, such as front.");
+            return DrawComparison(args, move, alone, comment.Target, likeness, args.Text("out") ?? DefaultPath(move, comment));
+        if (plain && comment?.Drawing is { } drawing) return RedrawDrawing(args, move, comment, drawing, alone, body);
+        var times = ChooseTimes(args, alone, 6, comment);
+        var given = args.List("views")?.Select(v => Arguments.Pick(View.All, a => a.Name, v, "view")).ToList();
+        if (given is { Count: 0 }) throw new Mistake($"{args.Say("views")} needs at least one name, such as front.");
         var cell = args.Whole("cell", Math.Min(256, 1560 / times.Count), 64, 1024);
         var path = PicturePath(args.Text("out") ?? DefaultPath(move, comment));
-        var layering = move.ReadLayering();
+        var layering = take.Layers ?? move.ReadLayering();
         take = move.Layered(library, take);
-        var trails = ChooseTrails(args, take, times);
-        var sheet = Sheet.Draw(take, times, views, cell, args.Has("close"), comment?.Target.AllParts, trails);
+        var worlds = times.Select(take.Place).ToList();
+        var wanted = args.List("zoom") is { } names && names is not ["none"] ? Zoom.On(take.Body, names) : null;
+        var bySelf = given is null && !args.Has("zoom") && !args.Has("close") && comment is not null ? Zoom.OnEachSmall(take.Body, comment.Target.AllParts) : [];
+        IReadOnlyList<(View View, Zoom? Zoom)> rows = given?.Select(v => (v, wanted)).ToList()
+            ?? (bySelf.Count > 0 ? [(UsualViews[0], null), .. bySelf.SelectMany(z => z.ClearViews(worlds, bySelf.Count > 1 ? 1 : 2).Select(v => (v, (Zoom?)z)))]
+            : (wanted?.ClearViews(worlds, 3) ?? UsualViews).Select(v => (v, wanted)).ToList());
+        var views = rows.Select(r => r.View).ToList();
+        var trails = wanted is not null && !args.Has("trail") ? [] : ChooseTrails(args, take, times);
+        var sheet = Sheet.Draw(take, times, views, cell, args.Has("close"), comment?.Target.AllParts, trails, rows.Select(r => r.Zoom).ToList());
+        var hidden = rows.Where(r => r.Zoom is not null).Distinct().SelectMany(r => r.Zoom!.HardlySeen(worlds, r.View).Select(i => (Row: r, Time: times[i]))).ToList();
         if (args.Has("json"))
         {
             return new Answer
             {
                 File = path, Picture = sheet,
-                Data = new { path, sheet.Width, sheet.Height, times = times.Select(Round), views = views.Select(v => v.Name), trails = trails.Select(t => new { t.Name, color = t.ColorName, t.FramesPerDot }), note = take.Body.Note },
+                Data = new { path, sheet.Width, sheet.Height, times = times.Select(Round), views = views.Select(v => v.Name), zoom = rows.Select(r => r.Zoom?.Names),
+                    hardlySeen = hidden.Select(h => new { part = h.Row.Zoom!.Names[0], view = h.Row.View.Name, time = Round(h.Time) }), trails = trails.Select(t => new { t.Name, color = t.ColorName, t.FramesPerDot }), note = take.Body.Note },
             };
         }
         var say = new Answer { File = path, Picture = sheet };
         say.Line($"{take.Title}, {body}, {sheet.Width} x {sheet.Height} pixels");
         say.Line($"Columns: {string.Join(", ", times.Select(t => $"{t:0.000}"))} s. Rows: {string.Join(", ", views.Select(v => v.Name))}.");
+        foreach (var zoom in rows.Select(r => r.Zoom).OfType<Zoom>().Distinct())
+            say.Line($"Zoomed on {string.Join(", ", zoom.Names)}{(rows.All(r => r.Zoom is not null) ? "" : $" in row {string.Join(" and ", rows.Select((r, i) => (r.Zoom, Row: i + 1)).Where(r => r.Zoom == zoom).Select(r => r.Row))}")}. Every column follows it, so its way does not show there.");
+        foreach (var view in hidden.GroupBy(h => h.Row))
+            say.Line($"{view.Key.Zoom!.Names[0]} is hardly seen from {view.Key.View.Name} at {string.Join(", ", view.Select(h => $"{h.Time:0.000}"))} s: something is in front of it, or it is seen from its thin side.");
         if (trails.Count > 0)
         {
             var every = trails[0].FramesPerDot == 1 ? "one dot per frame" : $"one dot every {trails[0].FramesPerDot} frames";
             say.Line($"Trails since the first column, {every}, wide gaps are fast: {string.Join(", ", trails.Select(t => $"{t.ColorName} {t.Name}, fastest {t.Fastest.Speed:0.#}/s at {t.Fastest.At:0.00}"))}.");
         }
         if (!layering.IsUsual) say.Line($"Layers: {layering.InWords}.");
-        if (comment?.Target.Named is { } marked) say.Line($"{marked} has a red outline and is lighter, because comment {comment.Id} is about it.");
+        if (wanted is null && comment?.Target.Named is { } marked) say.Line($"{marked} has a red outline and is lighter{(bySelf.Count == 0 ? "" : " in the first row")}, because comment {comment.Id} is about it.");
         if (take.Stretches.Count > 0) say.Line("A red label means the frame is inside the stretch named on it.");
         if (take.Body.Note.Length > 0) say.Line(take.Body.Note);
         return say;

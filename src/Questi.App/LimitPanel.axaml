@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Questi.App.LimitPanel">
+  <StackPanel Spacing="8">
+    <TextBlock x:Name="Nothing" Text="Click a part" />
+    <ComboBox x:Name="Part" HorizontalAlignment="Stretch" />
+    <StackPanel x:Name="Rows" Spacing="10" />
+  </StackPanel>
+</UserControl>

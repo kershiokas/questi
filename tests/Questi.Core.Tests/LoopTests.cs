@@ -106,10 +106,10 @@ public sealed class LoopTests
     }
 
     [PersonFact]
-    public void ALoopThatTravelsKeepsItsSpeedAndIsReportedOnce()
+    public void ALoopThatTravelsKeepsItsSpeedAndHasNoSeam()
     {
         var take = Play(true, Shift(0, 0), Shift(0.4, 1.8), Shift(1, 4));
-        Assert.Contains("in place", Assert.Single(Seam(take)).Text);
+        Assert.Empty(Seam(take));
         Assert.Empty(Seam(Travel.Of(take)!.Value.InPlace));
 
         static KeyPose Shift(double at, double forward) => new(at, Parts: Only("LowerTorso", new PartPose(Move: [0, 0, forward])));
@@ -149,7 +149,7 @@ public sealed class LoopTests
         Assert.InRange(motion.Keys[0].Parts["RightUpperArm"].DegreesTo(motion.Keys[^1].Parts["RightUpperArm"]), 0, 0.01);
     }
 
-    private static List<Finding> Seam(Take take) => new MotionCheck(take, JointLimits.None).Run().Where(f => f.Kind == "loop").ToList();
+    private static List<Finding> Seam(Take take) => new MotionCheck(take).Run().Where(f => f.Kind == "loop").ToList();
 
     private static Take Play(bool loop, params KeyPose[] poses) => new Animation(1, poses, Loop: loop).Play("T", Data.R15);
 

@@ -66,7 +66,17 @@ public sealed record Rig
 
     public JointLimits Limits { get; init; } = JointLimits.None;
 
+    public IReadOnlyDictionary<string, BodyPose> Poses { get; init; } = new Dictionary<string, BodyPose>();
+
+    public JointLimits ReadyLimits { get; init; } = JointLimits.None;
+
+    public JointLimits LimitsOfOldVersions { get; init; } = JointLimits.None;
+
+    public IReadOnlyDictionary<string, JointLimits>? LimitsAtSaving { get; init; }
+
     public string? Source { get; init; }
+
+    public bool HasUprightAngles { get; init; }
 
     public double Gravity { get; init; } = ProjectDescription.UsualGravity;
 
@@ -133,7 +143,14 @@ public sealed record Rig
 
     public string OwnName(string part) => Members.Count == 0 ? part : MemberOf(part).Own(part);
 
-    public JointLimit? LimitOf(string part) => Limits.For(OwnName(part));
+    public JointLimit? NormalRangeOf(string part) => Members.Count == 0 ? Limits.For(part) : MemberOf(part) is var member ? member.Body.Limits.For(member.Own(part)) : null;
+
+    public JointLimit? LimitOf(string part)
+    {
+        if (LimitsAtSaving is null) return NormalRangeOf(part);
+        var member = MemberOf(part);
+        return LimitsAtSaving.GetValueOrDefault(member.Body.Name)?.For(Members.Count == 0 ? part : member.Own(part));
+    }
 
     public Xf PlaceOfRoot(string root) => Members.FirstOrDefault(m => m.Root == root)?.Place ?? Xf.Identity;
 
@@ -150,6 +167,7 @@ public sealed record Rig
         return member.Body with
         {
             Gravity = Gravity,
+            LimitsAtSaving = LimitsAtSaving,
             Props = Props.Where(p => Has(p.Owner)).Select(p => p with { Owner = member.Own(p.Owner), PlaceName = $"object on {member.Own(p.Owner)}" }).ToList(),
             ObjectPoints = ObjectPoints.Where(p => Has(p.Part)).Select(p => p with { Part = member.Own(p.Part) }).ToList(),
             Objects = Objects.Where(o => Has(o.Limb)).Select(o => o with { Limb = member.Own(o.Limb) }).ToList(),

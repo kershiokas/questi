@@ -90,6 +90,7 @@ public partial class MainWindow
             _presets = _library.Presets.Read();
             if (_drawing) SetDrawing(false);
             SetLayering(false);
+            SetPosing(false);
             SetCasting(false);
             if (_playback.Playing) TogglePlay();
             _placed ??= _objects.Objects.FirstOrDefault()?.Id;

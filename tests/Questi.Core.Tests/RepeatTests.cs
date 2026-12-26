@@ -17,7 +17,7 @@ public sealed class RepeatTests
     {
         var take = Walk().Play("T", Data.R15);
         for (var time = 0.0; time < 1; time += 0.05) AssertMirrored(take, "RightFoot", time, "LeftFoot", (time + 0.4) % 1);
-        Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind is "loop" or "snap");
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind is "loop" or "snap");
     }
 
     [PersonFact]
@@ -28,7 +28,7 @@ public sealed class RepeatTests
         {
             var take = (Walk() with { Reach = [new Reach("RightFoot", from, to, Path: path)], Turn = [new Turn("RightFoot", from, to, Way: [0.2, 0, 1])] }).Play("T", Data.R15);
             for (var time = 0.0; time < 1; time += 0.05) AssertMirrored(take, "RightFoot", time, "LeftFoot", (time + 0.4) % 1);
-            Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind is "loop" or "snap");
+            Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind is "loop" or "snap");
         }
     }
 
@@ -47,7 +47,7 @@ public sealed class RepeatTests
             floor, Planted: [new Planted("f0", 0.05, 0.6)], Loop: true,
             Repeat: Enumerable.Range(1, 7).Select(i => new Repeat("k0", $"k{i}", i % 4 is 0 or 3 ? 0 : 0.5)).ToList());
         var take = walk.Play("T", spider);
-        Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind is "slide" or "snap" || f.Kind == "loop" && !f.Text.Contains("in place"));
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind is "slide" or "snap" || f.Kind == "loop" && !f.Text.Contains("in place"));
         for (var leg = 0; leg < 8; leg++)
         {
             var later = leg % 4 is 0 or 3 ? 0 : 0.5;

@@ -1,0 +1,33 @@
+{
+  "name": "Universal Base Characters",
+  "parts": {
+    "spine_01": { "bend": [-20, 40], "side": [-20, 20], "twist": [-25, 25] },
+    "spine_02": { "bend": [-20, 35], "side": [-20, 20], "twist": [-25, 25] },
+    "spine_03": { "bend": [-20, 30], "side": [-20, 20], "twist": [-25, 25] },
+    "neck_01": { "bend": [-35, 45], "side": [-30, 30], "twist": [-45, 45] },
+    "Head": { "bend": [-35, 40], "side": [-25, 25], "twist": [-50, 50] },
+    "clavicle_l": { "bend": [-25, 30], "side": [-15, 45], "twist": [-30, 30] },
+    "upperarm_l": { "bend": [-70, 180], "side": [-50, 170], "twist": [-120, 120] },
+    "lowerarm_l": { "bend": [-5, 150], "side": [-15, 15], "twist": [-90, 90] },
+    "hand_l": { "bend": [-40, 30], "side": [-85, 75], "twist": [-30, 30] },
+    "thigh_l": { "bend": [-45, 125], "side": [-30, 60], "twist": [-45, 45] },
+    "calf_l": { "bend": [-150, 5], "side": [-10, 10], "twist": [-20, 20] },
+    "foot_l": { "bend": [-55, 55], "side": [-30, 30], "twist": [-25, 25] },
+    "ball_l": { "bend": [-40, 70], "side": [-10, 10], "twist": [-10, 10] },
+    "thumb_01_l": { "bend": [-40, 40], "side": [-50, 40], "twist": [-40, 40] },
+    "thumb_02_l": { "bend": [-50, 50], "side": [-60, 60], "twist": [-30, 50] },
+    "thumb_03_l": { "bend": [-90, 60], "side": [-80, 80], "twist": [-20, 20] },
+    "index_01_l": { "bend": [-25, 20], "side": [-110, 25], "twist": [-15, 15] },
+    "index_02_l": { "bend": [-10, 10], "side": [-110, 5], "twist": [-15, 15] },
+    "index_03_l": { "bend": [-8, 8], "side": [-85, 25], "twist": [-12, 12] },
+    "middle_01_l": { "bend": [-25, 20], "side": [-110, 25], "twist": [-15, 15] },
+    "middle_02_l": { "bend": [-10, 10], "side": [-110, 5], "twist": [-15, 15] },
+    "middle_03_l": { "bend": [-8, 8], "side": [-85, 25], "twist": [-12, 12] },
+    "ring_01_l": { "bend": [-25, 20], "side": [-110, 25], "twist": [-15, 15] },
+    "ring_02_l": { "bend": [-10, 10], "side": [-110, 5], "twist": [-15, 15] },
+    "ring_03_l": { "bend": [-8, 8], "side": [-85, 25], "twist": [-12, 12] },
+    "pinky_01_l": { "bend": [-45, 20], "side": [-110, 25], "twist": [-15, 15] },
+    "pinky_02_l": { "bend": [-10, 10], "side": [-110, 5], "twist": [-15, 15] },
+    "pinky_03_l": { "bend": [-8, 8], "side": [-85, 25], "twist": [-12, 12] }
+  }
+}

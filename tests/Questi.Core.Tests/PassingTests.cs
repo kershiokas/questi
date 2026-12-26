@@ -29,7 +29,7 @@ public sealed class PassingTests
             foreach (var time in new[] { 0, 0.3, 0.59 }) Same(take.Place(time)[from] * Grip, Object(take, time));
             foreach (var time in new[] { 0.75, 1, 1.2 }) Same(take.Place(time)[to] * anatomy.Mirrored(from, Grip), Object(take, time));
             Assert.True(Vector3.Distance(Object(take, 0.6 - 1e-4).Position, Object(take, 0.6 + 1e-4).Position) < 0.02f);
-            Assert.Contains(new MotionCheck(take, JointLimits.None).Run(), f => f is { Kind: "object", Level: Level.Problem } && f.Part == to);
+            Assert.Contains(new MotionCheck(take).Run(), f => f is { Kind: "object", Level: Level.Problem } && f.Part == to);
         }
     }
 
@@ -40,7 +40,7 @@ public sealed class PassingTests
         var change = Assert.Single(take.ObjectTracks[0].Switches());
         Assert.InRange(change.Gap, 0, 0.12);
         Assert.InRange(change.Degrees, 0, 30);
-        Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind is "object" or "reach" or "snap");
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind is "object" or "reach" or "snap");
         for (var i = 1; i <= 72; i++) Assert.True(take.Pose(i / 60.0)["LeftUpperArm"].DegreesTo(take.Pose((i - 1) / 60.0)["LeftUpperArm"]) < 15, $"frame {i}");
     }
 
@@ -50,7 +50,7 @@ public sealed class PassingTests
         var take = Moving([new ObjectHold(Stick, 0.4)]).Play("T", With(Data.R15, "RightHand"));
         var there = take.Place(0.4)["RightHand"] * Grip;
         foreach (var time in new[] { 0.4, 0.45, 0.8, 1 }) Same(there, Object(take, time));
-        Assert.Contains(new MotionCheck(take with { Floor = -3 }, JointLimits.None).Run(), f => f.Kind == "object" && f.Text.Contains("nothing holds it"));
+        Assert.Contains(new MotionCheck(take with { Floor = -3 }).Run(), f => f.Kind == "object" && f.Text.Contains("nothing holds it"));
     }
 
     [PersonFact]
@@ -60,7 +60,7 @@ public sealed class PassingTests
         var there = take.Place(0.5)["RightHand"] * Grip;
         foreach (var time in new[] { 0, 0.2, 0.5 }) Same(there, Object(take, time));
         Same(take.Place(1)["RightHand"] * Grip, Object(take, 1));
-        Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind == "object");
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind == "object");
     }
 
     [PersonFact]
@@ -103,7 +103,7 @@ public sealed class PassingTests
     [PersonFact]
     public void ALoopMustBringTheObjectBack()
     {
-        IEnumerable<Finding> Run(params ObjectHold[] holds) => new MotionCheck(new Animation(1, [Pose(0, "UpperTorso", 0), Pose(0.5, "UpperTorso", 40)], Loop: true, Objects: holds).Play("T", With(Data.R15, "RightHand")), JointLimits.None).Run();
+        IEnumerable<Finding> Run(params ObjectHold[] holds) => new MotionCheck(new Animation(1, [Pose(0, "UpperTorso", 0), Pose(0.5, "UpperTorso", 40)], Loop: true, Objects: holds).Play("T", With(Data.R15, "RightHand"))).Run();
         Assert.Contains(Run(new ObjectHold(Stick, 0.5, "LeftHand")), f => f.Kind == "loop" && f.Text.Contains(Stick));
         Assert.DoesNotContain(Run(new ObjectHold(Stick, 0.4, "LeftHand"), new ObjectHold(Stick, 0.7, "RightHand")), f => f.Kind == "loop" && f.Text.Contains(Stick));
     }

@@ -68,7 +68,7 @@ public sealed class CarriedTests : IDisposable
         Assert.True(take.Place(0.85)["Rider Head"].Position.Y > take.Place(0.6)["Rider Head"].Position.Y + 3);
         Assert.True(take.Missing("Rider LeftHand", 1) < 0.3, $"misses {take.Missing("Rider LeftHand", 1)}, end {end.Offset.Position}");
         Assert.Equal("", Assert.Single(take.Flights).Who);
-        Assert.DoesNotContain(new MotionCheck(take, Library.Limits).Run(), f => f.Kind == "balance" && f.Text.Contains("Rider"));
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind == "balance" && f.Text.Contains("Rider"));
     }
 
     [PersonFact]

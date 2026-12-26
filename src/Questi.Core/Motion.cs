@@ -13,6 +13,10 @@ public sealed record Motion(string Name, Rig Body, double Length, IReadOnlyList<
 {
     public Travel? Travel { get; init; }
 
+    public Travel? JumpsBack { get; init; }
+
+    public IReadOnlyList<string> LengthProblems { get; init; } = [];
+
     public IReadOnlySet<string>? Used { get; init; }
 
     public int Layer { get; init; } = Layering.Usual;

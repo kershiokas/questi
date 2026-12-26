@@ -60,7 +60,7 @@ public static class DrawingReader
     {
         var (right, up) = camera.Sides;
         var depth = Vector3.Dot(point - camera.Eye, camera.Forward);
-        if (depth < 0.1f) return null;
+        if (depth < camera.Near) return null;
         return new Vector2(Vector3.Dot(point - camera.Eye, right), Vector3.Dot(point - camera.Eye, up)) / (depth * Camera.Slope);
     }
 

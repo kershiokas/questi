@@ -27,13 +27,14 @@ public static class Guide
         1. questi comments            what the user wants, for all moves
         2. questi draft --move X      writes draft.json with the current animation as key poses
            Add --length 0.8 --fresh to make the whole move slower or faster
-        3. change draft.json
-        4. questi sheet --draft --move X    look at it. Add --close, --from, --to, --views for details
+        3. change draft.json, or write only what changes to a file and use questi change <file> --move X, see SMALL CHANGES
+        4. questi sheet --draft --move X    look at it. Add --zoom <parts> for hands, feet and other small things, --from, --to, --views for details
            questi check --draft --move X    mistakes, and good parts you changed by accident
            repeat 3 and 4 until it does what the user asked for
         5. questi save --move X --by "your name and model" --changes "what is different"
         6. questi reply N "what you changed" --move X       for every comment, saying what you did about it
         7. questi layer --move X --parts <parts> --layer 4 --over Y      when it plays together with another move
+           questi layer --move X --over Y --additive      when it is a variant of another move
         Never close comments and never edit other files. Do not touch what the user marked as good.
         """;
 
@@ -44,20 +45,21 @@ public static class Guide
 
         1. read_comments     what the user wants, for all moves
         2. get_animation     the current animation as key poses. With length the whole move gets slower or faster
-        3. change it
-        4. try_animation     give the whole changed animation. It becomes the draft, and you get mistakes, good parts you
-                             changed by accident, and a picture. Use close, from, to and views for details
+        3. change_animation  give only what changes, see SMALL CHANGES. For comments and every correction of your own work
+           try_animation     give a whole animation. For a new move, or when most of it changes
+        4. look at the answer: what changed, mistakes, good parts you changed by accident, and a picture. Use zoom for hands, feet and other small things, from, to and views for details
            look, measure     with draft true for more pictures and numbers
            repeat 3 and 4 until it does what the user asked for
         5. save_version      the draft becomes the new version and the user sees it
         6. reply             for every comment, saying what you did about it
-        7. set_layer         when it plays together with another move
+        7. set_layer         when it plays together with another move, or is a variant of one
         You cannot close comments, only the user does. Do not touch what the user marked as good.
         """;
 
     private const string TheFile = """
         THE FILE
         {
+          "angles": "limb",
           "length": 0.7,
           "floor": -3.05,
           "stretches": [ { "name": "hit", "from": 0.25, "to": 0.4 } ],
@@ -77,14 +79,23 @@ public static class Guide
           ]
         }
 
+        angles      always "limb": the angles follow each limb, as explained below
         length      seconds
         loop        true for a motion that repeats without an end: a walk, a run, breathing, a spinning wheel. "length" is one round,
                     the engine repeats it. The curves then run through the seam at full speed. The first pose comes again at
                     "length" by itself, do not write it. Only write a pose at "length" for what goes on every round, such as
-                    "bend": 360 for a wheel. Keep a walk on the spot unless the user wants it to travel.
+                    "bend": 360 for a wheel.
                     A planted, reach or turn may go over the seam, "to" is then larger than "length": from 0.8 to 1.3 with length 1.
-                    For the feet of a walk on the spot use poses, or a reach from 0 to "length" along a closed path: back on the
-                    floor, forward in the air. A turn "way": [0, 0, 1] keeps the sole level while it is on the floor.
+        travel      [right, forward]: how far the whole body moves along the ground in "length", at a steady speed, as a root bone does.
+                    For everything that gets somewhere in a loop: a walk, run, crawl, swim, a cart. Do not animate it on the spot, also when
+                    it is for a game: the user sees it move on without an end, and the export takes the travel out ("in place") and says the speed.
+                    Do not write the travel into "move" as well. "move" is only for sway, rise and fall on top of it.
+                    - "planted" for every foot while it carries weight, without "place". It stays where your pose at "from" has it, so
+                      pose the leg reaching forward there, and straight enough to stay on the floor until "to".
+                    - On the ground a foot falls behind the body by travel * (to - from) / length. Half of that in front of the hip at
+                      "from", half behind it at "to". If the check says a limb is too short, travel less, lower the body or lift the foot earlier.
+                    - In between pose the leg in the air, well above the floor, and back in front before the next "from".
+                    - Write one limb of each pair and "repeat" it half a round later.
         repeat      one limb does what another one does, for legs, wings, fingers, tentacles: { "limb": "RightUpperLeg",
                     "on": "LeftUpperLeg", "later": 0.5 }. "limb" is the first part of the limb you write, "on" the first part of the
                     one that repeats it, "later" is in seconds. One entry for each limb that repeats. The other side of the body is
@@ -105,6 +116,7 @@ public static class Guide
                     Its middle of weight follows a true arc from where your pose at "from" has it to where your pose at "to" has it. Write
                     a pose at both moments, with "move" on the part that carries the body for the landing place. In between only
                     turn the body and its limbs. A longer flight is higher, the line "Gravity" says how high. Nothing may be planted or carry the body in it.
+                    With real gravity think in real times: a small hop takes 0.3 s in the air, a high jump of a person 0.6 to 0.7 s.
           height    how high it rises, instead of the height gravity gives. Only when the user wants it floating or flat
           who       the name of another character that flies. Leave it out for the first one
         carried     the whole body of a character is taken along by another one, turning included: a rider, a child on the back, someone
@@ -190,8 +202,24 @@ public static class Guide
           name      a name to use again with "like"
           like      copies all parts of an earlier pose. Parts written here as well replace the copied ones
           mirror    true swaps left and right of the copied pose
+          pose      inside a part: a ready pose for everything that hangs on it, such as "RightHand": { "bend": 10, "pose": "fist" }. The names
+                    stand in the line "Ready poses". Take one whenever it fits, instead of writing every finger. "amount": 0.5 is half of it.
+                    Parts that you write yourself in the same pose win, such as one finger. In a change, a "pose" replaces what was written before. It is mirrored for the other side by itself.
+                    When you made a good one that is missing, tell the user in your answer. Only the user saves poses.
           ease      the way INTO this pose: smooth (normal), linear, accelerate (arrives at full speed, for hits),
                     decelerate (shoots off and settles)
+
+        SMALL CHANGES
+        Same format, but only what changes. Everything you leave out stays as it is.
+        { "poses": [ { "at": 0.3, "parts": { "Head": { "twist": 20 }, "LeftHand": null } }, { "at": 0.5, "to": 0.55 }, { "at": 0.7, "remove": true } ],
+          "planted": [ { "part": "LeftFoot", "from": 0, "to": 0.4 }, { "part": "RightFoot", "from": 0.5, "remove": true } ], "delays": { "Head": 0.03 }, "loop": null }
+          - A pose is found by "at", or by its "name" without "at". A new time adds a pose, "to" moves it, "remove" takes it away.
+          - An angle you leave out keeps the value the part has at that moment, also when the pose did not name the part before.
+          - null takes away a part of a pose, a setting or a field. The part then moves through that moment without stopping.
+          - Entries of lists such as planted, reach or turn are found by their name and "from". A new name or "from" adds one. To change "from",
+            remove the entry and write a new one.
+          - Poses that are "like" a changed one and limbs that "repeat" a changed one change too. The answer says which.
+          - "length" alone does not make the move slower.
 
         MOVES THAT PLAY TOGETHER
         A game or scene often plays two moves at once: waving while walking, reloading while running, a head that looks around on an idle body.
@@ -200,6 +228,21 @@ public static class Guide
           - The move below keeps the whole body on a lower layer. Leave limbs out only when they must never move, such as an arm that always holds something.
           - "over" shows the move below it, usually one that loops.
         A move that needs its whole body, such as a jump, a fall or a door that opens, stays as it is. Do not change what the user set.
+
+        ADDITIVE MOVES
+        A variant of a move that is there already: the same walk but tired, limping or under a heavy load, the same gallop but nervous, the same press but worn out.
+        Set "additive" with "over" before you write it. The file then holds only the differences, and when the other move gets better this one does too.
+        Choose by how much stays the same: only some limbs do something else, a layer. The whole body changes a little in the same rhythm, additive. Another motion, a move of its own.
+          - Bend, side, twist and "move" are added to what the other move does at that moment. 0 or a part you leave out changes nothing.
+          - Whatever hangs on a part you turn goes along. Lean a chest 15 forward and its arms point 15 further back: add "bend": 15 to the upper arms if they should keep hanging.
+            Look at the limbs you did not write, too.
+          - A reach with "place" or "path" and without "on" is a difference too: [0, 0.2, 0] lifts the point 0.2 above where the other move has it.
+            A limb the other move holds in place, such as a foot that follows a path, only changes with such a reach. Angles have no effect on it.
+          - Planted ends, "on", turns and objects mean the same as always. Feet and hands the other move holds stay held when you lean or lower the body.
+          - Same length as the other move, or a multiple of it when both loop, and the same "loop". The answer of set_layer says it.
+          - "flight", "carried", "carries" and "travel" belong into the other move.
+        When you save a move that others are built on, the answer lists what is new in them. Repair it in the move that has it, and only if the user wants that move touched, otherwise say it in your answer.
+        Pictures, numbers and mistakes show the finished motion. "Already in ..." lists mistakes of the other move: tell the user in your answer, do not repair them here.
 
         SEVERAL CHARACTERS IN ONE MOVE
         The user may add more characters, such as a partner, a rider's horse or an opponent. You write all of them in this one file, on one clock.
@@ -213,11 +256,17 @@ public static class Guide
           - They react to each other. Whoever is hit, pulled or led moves a few hundredths of a second later, and the eyes follow.
           - In the pictures the others are tinted. The check says when one goes through the other. Only the user adds, places or removes them.
 
-        THE ANGLES, in degrees, all 0 when the body stands straight with hanging arms
+        THE ANGLES, in degrees, all 0 in the pose the body has in its file
           bend      plus is forward for every part. An elbow bends with plus, a knee with minus.
-                    A torso or head with plus leans or nods forward. A foot with plus lifts its toes.
-          side      plus is away from the body for arms and legs, and to its own left for torso and head
-          twist     around the length of the part. Plus is inward for arms and legs, to its own left for torso and head
+                    A torso, neck or head with plus leans or nods forward and down, also when it points forward as on an animal.
+                    A foot with plus lifts its toes. A tail with plus swings under the body, with minus it rises.
+          side      plus is away from the body for arms, legs and wings, and to its own left for torso and head.
+                    An arm that points sideways in the file goes up with plus
+          twist     around the length of the part, wherever it points. Plus is inward for arms and legs, to its own left for torso and head
+                    Lines with "Angles of" in the description of the body say where the end of a part goes when it does not simply hang or stand.
+                    Where a palm faces comes from the way the arm is raised, before any twist. When the palms face the body at rest: raised with
+                    "bend" they face each other at every height, raised with "side" they face down at 90 and outward above the head.
+                    Choose the way that fits first, twist has less room.
           move      [right, up, forward] shifts the part. Use it on LowerTorso to move the whole body
         The examples use the parts of a body with elbows and knees. Yours has the parts that the current animation or a mistake lists.
         On a body with whole arms and legs, bend, side and twist turn the whole limb, and the middle part is called Torso.
@@ -237,6 +286,8 @@ public static class Guide
     private const string LastAdvice = """
           - The dots in the pictures show the way of a point, one per frame. Gaps that grow and shrink evenly look smooth. A corner,
             a single wide gap or a clump in the middle of a fast stretch does not. Follow another point with "trail" when it matters.
+          - A hand, foot, face or grip is only a few pixels in a picture of the whole body. When you pose one, or a comment is about one, look with "zoom"
+            at the one or two moments that matter. The picture then follows it. Say it looks right only after you saw it like that.
           - Two poses that differ by more than about 60 degrees in one frame look like a jump.
         """;
 }

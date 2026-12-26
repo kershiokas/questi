@@ -16,6 +16,8 @@ public sealed record Turn(
 
     internal bool Joins { get; init; }
 
+    internal LayerSpot Spot { get; init; }
+
     internal bool Looks => On is not null || Place is not null;
 
     internal bool OnlyArrow => Looks || Way is not null;
@@ -37,8 +39,8 @@ public sealed partial class InverseKinematics
     private const double FarTurn = 150;
     private const float ArrowLength = 0.6f;
 
-    private static bool Together(Pull a, Pull b) => a.Turn is null ? b.Turn is not null && Together(b, a)
-        : b.Turn is null && !b.Flat && a.Joints.Count == 1 && b.Joints[0] != a.Joints[0] && b.Joints.Contains(a.Joints[0]);
+    private static bool Together(Pull a, Pull b) => a.Spot.Level == b.Spot.Level && (a.Turn is null ? b.Turn is not null && Together(b, a)
+        : b.Turn is null && !b.Flat && a.Joints.Count == 1 && b.Joints[0] != a.Joints[0] && b.Joints.Contains(a.Joints[0]));
 
     private Pull PullOf(Turn turn)
     {
@@ -46,7 +48,7 @@ public sealed partial class InverseKinematics
         var point = HeldBy(_anatomy.Find(turn.Point, true)!, turn.From, turn.To);
         return new Pull
         {
-            Name = point.Name, Kind = $"turn {point.Name} {point.Part} {turn.Joints} {found?.Index}", Found = found, Moves = TrackOf(_tracks, _anatomy.Find(turn.Point)), From = turn.From, To = turn.To, Blend = turn.Blend ?? UsualBlend, Leaving = turn.Leaving,
+            Name = point.Name, Kind = $"turn {point.Name} {point.Part} {turn.Joints} {found?.Index}{InKind(turn.Spot)}", Spot = turn.Spot, Found = found, Moves = TrackOf(_tracks, _anatomy.Find(turn.Point)), From = turn.From, To = turn.To, Blend = turn.Blend ?? UsualBlend, Leaving = turn.Leaving,
             Joints = JointsUpFrom(point.Part, turn.Joints ?? 1), Part = point.Part, End = point.Offset.Position, Facing = point.Offset.Rotation, Turn = turn,
             On = turn.Other is null ? null : Following(_anatomy.Find(turn.Other)!, turn.From, turn.To, null, turn.Joins),
         };
@@ -155,7 +157,7 @@ public sealed partial class InverseKinematics
     private Vector3 WayOf(Pull pull, Dictionary<string, Xf> pose, Vector3 from) =>
         pull.Turn!.Way is { } way ? new Vector3((float)way[0], (float)way[1], (float)-way[2]) : LookedAt(pull, pose) - from;
 
-    private Vector3 LookedAt(Pull pull, Dictionary<string, Xf> pose) => PlaceOf(pull.On, pull.Turn!.Place, pose) + (pull.On is null ? TravelOf(pull) * pull.Round : Vector3.Zero);
+    private Vector3 LookedAt(Pull pull, Dictionary<string, Xf> pose) => PlaceOf(pull.On, pull.Turn!.Place, pose) + (pull.On is null ? TravelOf(pull) * pull.Round + pull.Spot.Along * (float)(pose is TimedPose timed ? timed.Time : 0) : Vector3.Zero);
 
     private Quaternion FindFacing(Pull pull, Dictionary<string, Xf> pose, bool goesOn)
     {

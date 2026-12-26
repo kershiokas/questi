@@ -85,16 +85,6 @@ public sealed class ObjectShape
             }
     }
 
-    public float Into(Xf place, Xf part, Vector3 size)
-    {
-        var deep = _pieces.Select(p => Box.Overlap(place * p.Place, p.Size, part, size)).DefaultIfEmpty().Max();
-        if (deep <= 0) return 0;
-        var middle = place.Apply(Middle);
-        var inside = part.Inverse().Apply(middle);
-        var away = middle - part.Apply(Vector3.Clamp(inside, -size / 2, size / 2));
-        return away.Length() < Touching ? deep : MathF.Max(0, MathF.Min(deep, ReachAgainst(Vector3.Normalize(away), place.Rotation) - away.Length()));
-    }
-
     private static IReadOnlyList<Vector3> OutlineOf(IReadOnlyList<Mesh> meshes)
     {
         var points = meshes.SelectMany(m => m.Points).Distinct().ToArray();

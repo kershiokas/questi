@@ -45,7 +45,7 @@ public sealed class LayeringTests : IDisposable
         var walk = Play(1, true, ("LeftUpperLeg", 30), ("RightUpperArm", 20));
         var wave = Play(1.5, false, ("RightUpperArm", 120), ("LeftUpperLeg", 80), ("LowerTorso", 45));
         var passed = 0.0;
-        var both = wave.Only(UpperBody).Over(walk, () => passed);
+        var both = Mixed(walk, wave, new Layering(UpperBody)).InPlace(() => passed);
         foreach (var time in new[] { 0.2, 0.75, 1.3 })
         {
             Assert.Equal(0, both.Pose(time)["RightUpperArm"].DegreesTo(wave.Pose(time)["RightUpperArm"]), 3);
@@ -55,7 +55,6 @@ public sealed class LayeringTests : IDisposable
         passed = 1.5;
         Assert.Equal(0, both.Pose(0.2)["LeftUpperLeg"].DegreesTo(walk.Pose(0.7)["LeftUpperLeg"]), 3);
         Assert.False(wave.Only(UpperBody).Pose(0.5).ContainsKey("LeftUpperLeg"));
-        Assert.Same(wave, wave.Only(null).Over(walk));
     }
 
     [PersonFact]
@@ -122,6 +121,8 @@ public sealed class LayeringTests : IDisposable
         Directory.Delete(walk.Folder, true);
         Assert.False(wave.Layered(_library, wave.Play(_library)).Pose(0.25).ContainsKey("LeftUpperLeg"));
     }
+
+    private static LayerMix Mixed(Take under, Take upper, Layering layering) => new([new StackedMove("Under", under, Layering.None), new StackedMove("Upper", upper, layering)]);
 
     private (Move Wave, Move Walk) Moves()
     {

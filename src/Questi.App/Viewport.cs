@@ -51,7 +51,11 @@ public sealed class Viewport : Control
     private Handle? _hovered;
     private (Handle Handle, Xf Start, System.Numerics.Vector2 From)? _grabbed;
     private Camera _camera = Camera.Default;
+    private Camera _free = Camera.Default;
+    private System.Numerics.Vector3 _follow;
     private Rig? _rig;
+    private Rig? _missFor;
+    private double _smallMiss;
     private IReadOnlyDictionary<string, Xf>? _world;
     private float? _floor;
 
@@ -161,13 +165,29 @@ public sealed class Viewport : Control
         set
         {
             _camera = value;
+            _free = value with { Target = value.Target - _follow };
             InvalidateVisual();
             CameraChanged?.Invoke();
         }
     }
 
+    public System.Numerics.Vector3 FloorShift { get; set; }
+
+    public System.Numerics.Vector3 Follow
+    {
+        get => _follow;
+        set
+        {
+            if (value == _follow) return;
+            _follow = value;
+            _camera = _free with { Target = _free.Target + value };
+            InvalidateVisual();
+        }
+    }
+
     public void Show(Rig rig, IReadOnlyDictionary<string, Xf> world, float? floor)
     {
+        if (!ReferenceEquals(_missFor, rig)) (_missFor, _smallMiss) = (rig, MotionCheck.SmallMissOn(rig));
         (_rig, _world, _floor) = (rig, world, floor);
         InvalidateVisual();
     }
@@ -185,7 +205,7 @@ public sealed class Viewport : Control
             _picture = new Picture(size.Width, size.Height);
             _bitmap = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
         }
-        _renderer.Draw(_picture, _camera, _rig, _world, _floor, highlight: _highlight, tints: _tints);
+        _renderer.Draw(_picture, _camera, _rig, _world, _floor, highlight: _highlight, tints: _tints, floorMiddle: _follow, floorShift: FloorShift);
         Bitmaps.Fill(_bitmap, _picture);
         context.DrawImage(_bitmap, new Rect(0, 0, size.Width, size.Height), new Rect(Bounds.Size));
         using (context.PushClip(new Rect(Bounds.Size)))
@@ -217,7 +237,7 @@ public sealed class Viewport : Control
         foreach (var (from, to) in (target.Path ?? []).Zip((target.Path ?? []).Skip(1)))
             if (DrawingReader.Project(_camera, from) is { } start && DrawingReader.Project(_camera, to) is { } stop) context.DrawLine(PathLine, ToScreen(start), ToScreen(stop));
         if (DrawingReader.Project(_camera, target.Place) is not { } at) return;
-        var (middle, missed) = (ToScreen(at), target.Missing > MotionCheck.SmallMiss);
+        var (middle, missed) = (ToScreen(at), target.Missing > _smallMiss);
         var end = missed && DrawingReader.Project(_camera, target.Now) is { } now ? ToScreen(now) : (Point?)null;
         var square = new Rect(middle.X - TargetSize, middle.Y - TargetSize, 2 * TargetSize, 2 * TargetSize);
         foreach (var pen in new[] { TargetEdge, missed ? TargetMissed : TargetMet })
@@ -398,7 +418,7 @@ public sealed class Viewport : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        Camera = Camera.Zoom(MathF.Pow(0.9f, (float)e.Delta.Y));
+        Camera = Camera.Zoom(MathF.Pow(0.9f, (float)e.Delta.Y), _rig?.Size ?? 1);
         e.Handled = true;
     }
 }

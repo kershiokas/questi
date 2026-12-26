@@ -74,5 +74,5 @@ public sealed class Arguments
         throw new Mistake($"{problem}. Choose from: {string.Join(", ", all.Select(name))}.");
     }
 
-    private static string Plain(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+    internal static string Plain(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToLowerInvariant();
 }

@@ -11,6 +11,7 @@ public sealed partial record Animation
     public Animation Tune(Tuning tuning, Rig body)
     {
         if (tuning.ChangesNothing) return this;
+        if (HasNamedPoses) return Opened(body).Tune(tuning, body);
         var anatomy = new Anatomy(body);
         if (Repeats.Count > 0 && !KeepsRepeats(tuning, anatomy)) return Unlinked(body).Tune(tuning, body);
         var before = Tracks(anatomy);

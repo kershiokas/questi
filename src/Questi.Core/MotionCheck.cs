@@ -11,7 +11,7 @@ public enum Level
 
 public sealed record Finding(Level Level, string Kind, string Part, double From, double To, double WorstAt, double Amount, string Text);
 
-public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(GoodPart Good, Take Then)>? good = null)
+public sealed class MotionCheck(Take take, IReadOnlyList<(GoodPart Good, Take Then)>? good = null)
 {
     private const double ChangedTurn = 4;
     private const double ChangedPlace = 0.08;
@@ -21,19 +21,26 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
     private const double JumpTurn = 25;
     private const double JumpTimes = 2.5;
     private const double FarBeyondLimit = 30;
-    private const double SmallCrossing = 0.2;
-    private const double DeepCrossing = 0.45;
-    private const double BladeCrossing = 0.05;
-    private const double TouchingFloor = 0.1;
-    private const double IntoFloor = 0.12;
-    private const double Slide = 0.15;
-    private const float SameHeight = 0.02f;
-    public const double SmallMiss = 0.05;
-    private const double BigMiss = 0.2;
+    private const double SmallCrossing = 0.0303;
+    private const double DeepCrossing = 0.0683;
+    private const double BladeCrossing = 0.0076;
+    private const double Rounding = 1e-4;
+    private const double ShortGap = 0.1;
+    private const double TouchingFloor = 0.0152;
+    private const double IntoFloor = 0.0182;
+    private const double Slide = 0.0228;
+    private const float SameHeight = 0.003f;
+    private const double FastFoot = 0.5;
+    private const double LongSkim = 0.04;
+    private const double FarSkim = 0.08;
+    private const double SeenSkim = 0.05;
+    private const double SmallMiss = 0.0076;
+    private const double BigMiss = 0.0303;
     public const double SmallTurnMiss = 3;
     private const double BigTurnMiss = 15;
     private const double HelpTurnMiss = 30;
-    private const double OffBalance = 0.15;
+    private const double OffBalance = 0.0228;
+    private const double JustAbove = 0.05;
     private const double LongOffBalance = 0.3;
     private const double LeastPush = 0.1;
     private const double SmallPull = 0.05;
@@ -41,9 +48,17 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
 
     private readonly Skeleton _skeleton = new(take.Body);
     private readonly Anatomy _anatomy = new(take.Body);
+    private readonly IReadOnlyDictionary<string, PartShape> _shapes = PartShape.Of(take.Body);
+    private readonly Dictionary<string, double> _sizes = take.Body.Everyone.ToDictionary(m => m.Name, m => Math.Max(1e-6, (double)m.Body.Size));
+
+    public static double SmallMissOn(Rig body) => body.Size * SmallMiss;
+
+    private IReadOnlyList<(string Who, Finding Found)>? _hovering;
+
+    private double SizeAt(string part) => _sizes[take.Body.WhoOf(part)];
 
     public IReadOnlyList<Finding> Run() =>
-        Turns().Concat(Bends()).Concat(BodyCrossings()).Concat(BladeCrossings()).Concat(Floor()).Concat(Reaches()).Concat(TurnsMissed()).Concat(Pushes()).Concat(Pulls()).Concat(Unbalanced()).Concat(LoopSeam.FindMistakes(take)).Concat(UnevenMotion.FindMistakes(take, limits)).Concat(ObjectCheck.FindMistakes(take)).Concat(GoodPartsChanged())
+        Turns().Concat(Bends()).Concat(BodyCrossings()).Concat(BladeCrossings()).Concat(Floor()).Concat(Hovering.Select(h => h.Found)).Concat(Reaches()).Concat(TurnsMissed()).Concat(Pushes()).Concat(Pulls()).Concat(Unbalanced()).Concat(LoopSeam.FindMistakes(take)).Concat(UnevenMotion.FindMistakes(take)).Concat(PostureCheck.FindMistakes(take)).Concat(ObjectCheck.FindMistakes(take)).Concat(GoodPartsChanged())
             .OrderBy(f => f.Level).ThenBy(f => f.From).ThenBy(f => f.Part).ToList();
 
     private static Dictionary<string, List<(double Time, double Degrees)>> TurnsPerFrame(Take take)
@@ -85,10 +100,10 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
     {
         var times = take.Times(Take.FrameRate);
         var poses = times.Select(take.Pose).ToList();
-        var read = new BodyAngles(take.Body);
+        var read = new BodyAngles(take.Body with { HasUprightAngles = false });
         foreach (var part in take.Body.Joints.Select(j => j.Part))
         {
-            if (limits.For(take.Body.OwnName(part)) is not { } limit) continue;
+            if (take.Body.NormalRangeOf(part) is not { } limit) continue;
             var angles = poses.Select(p => read.Read(part, p.GetValueOrDefault(part, Xf.Identity).Rotation)).ToList();
             foreach (var (name, range, values) in new[]
             {
@@ -117,11 +132,12 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
             var normal = take.Body.WhoOf(a) == take.Body.WhoOf(b) ? Overlap(rest, a, b) : 0;
             var together = CarriedBetween(take.Body.WhoOf(a), take.Body.WhoOf(b));
             var (inner, outer) = _skeleton.Trunk.Contains(a) ? (a, b) : (b, a);
-            var least = _skeleton.ShareAJoint(a, b) || together is not null ? DeepCrossing : SmallCrossing;
-            foreach (var run in Runs(times, worlds.Select(w => (double)Overlap(w, a, b) - normal).ToList(), least))
+            var size = Math.Min(SizeAt(a), SizeAt(b));
+            var least = size * (_skeleton.ShareAJoint(a, b) || _shapes[a].Beside.Contains(b) || together is not null ? DeepCrossing : SmallCrossing);
+            foreach (var run in Runs(times, worlds.Select(w => (double)Overlap(w, a, b, least + normal - Rounding) - normal).ToList(), least, ShortGap))
             {
                 var found = new Finding(
-                    run.Worst >= DeepCrossing * 1.5 && together is null ? Level.Problem : Level.Look, "through", outer, run.From, run.To, run.At, run.Worst,
+                    run.Worst >= size * DeepCrossing * 1.5 && together is null ? Level.Problem : Level.Look, "through", outer, run.From, run.To, run.At, run.Worst,
                     Text($"{outer} goes {run.Worst:0.00} into {inner}"));
                 if (together is null) yield return found;
                 else held[together] = held.TryGetValue(together, out var known) ? (known.Places + 1, known.Worst.Amount >= found.Amount ? known.Worst : found) : (1, found);
@@ -131,19 +147,20 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
             yield return worst with { Text = places == 1 ? worst.Text : $"{who} and the one that carries it go into each other in {places} places, the worst: {worst.Text}" };
     }
 
-    private float Overlap(Dictionary<string, Xf> world, string a, string b) =>
-        Box.Overlap(world[a], take.Body.Parts[a], world[b], take.Body.Parts[b]);
+    private float Overlap(Dictionary<string, Xf> world, string a, string b, double enough = 0) =>
+        PartShape.Overlap(world[a], _shapes[a], world[b], _shapes[b], (float)enough);
 
     private IEnumerable<Finding> BladeCrossings()
     {
         var times = take.Times(CrossingRate);
         var worlds = times.Select(take.Place).ToList();
-        foreach (var blade in take.Body.Blades)
-            foreach (var (part, size) in take.Body.Parts)
+        foreach (var (blade, steel) in take.Body.Blades.Select(b => (b, PartShape.OfBox(b.Size))))
+            foreach (var (part, shape) in _shapes)
             {
                 if (blade.Object is null && (part == blade.Owner || part == _skeleton.ParentOf(blade.Owner))) continue;
-                var depths = worlds.Select((w, i) => ObjectCheck.IsHolding(take, blade, part, times[i]) ? 0 : (double)Box.Overlap(w[blade.Owner] * blade.Offset, blade.Size, w[part], size)).ToList();
-                foreach (var run in Runs(times, depths, BladeCrossing))
+                var least = SizeAt(part) * BladeCrossing;
+                var depths = worlds.Select((w, i) => ObjectCheck.IsHolding(take, blade, part, times[i]) ? 0 : (double)PartShape.Overlap(w[blade.Owner] * blade.Offset, steel, w[part], shape, (float)(least - Rounding))).ToList();
+                foreach (var run in Runs(times, depths, least))
                     yield return new Finding(Level.Problem, "through", ObjectCheck.LimbOf(take, blade, run.At), run.From, run.To, run.At, run.Worst,
                         Text($"{ObjectCheck.NameOf(take, blade)} goes {run.Worst:0.00} into {part}"));
             }
@@ -157,18 +174,52 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
         foreach (var blade in take.Body.Blades)
         {
             var depths = worlds.Select(w => (double)floor - Lowest(w[blade.Owner] * blade.Offset, blade.Size)).ToList();
-            foreach (var run in Runs(times, depths, IntoFloor))
+            foreach (var run in Runs(times, depths, SizeAt(blade.Owner) * IntoFloor))
                 yield return new Finding(Level.Look, "floor", ObjectCheck.LimbOf(take, blade, run.At), run.From, run.To, run.At, run.Worst,
                     Text($"{ObjectCheck.NameOf(take, blade)} goes {run.Worst:0.00} into the floor"));
         }
+        var onTheSpot = new List<Finding>();
         foreach (var part in _skeleton.Ends.Where(p => take.Body.Parts.ContainsKey(p)))
         {
             var heights = worlds.Select(w => Lowest(w[part], take.Body.Parts[part]) - (double)floor).ToList();
-            foreach (var run in Runs(times, heights.Select(h => -h).ToList(), IntoFloor))
+            foreach (var run in Runs(times, worlds.Select(w => (double)(floor - _shapes[part].LowestAt(w[part]))).ToList(), SizeAt(part) * IntoFloor, ShortGap))
                 yield return new Finding(Level.Look, "floor", part, run.From, run.To, run.At, run.Worst,
                     Text($"{part} goes {run.Worst:0.00} into the floor"));
             foreach (var finding in Slides(part, take.Body.Parts[part], times, worlds, heights.Zip(times, (h, t) => IsHeldBy(part, t) ? double.MaxValue : h).ToList()))
-                yield return take.Loops ? finding with { Text = $"{finding.Text}. Right for a walk on the spot, wrong for a body that stands" } : finding;
+                if (!take.Loops || finding.Kind == "skim") yield return finding;
+                else if (Travel.PerRound(take, take.Body.WhoOf(part)) != Vector3.Zero) yield return finding with { Text = $"{finding.Text}. The body travels, so plant it while it stands" };
+                else onTheSpot.Add(finding);
+        }
+        foreach (var same in onTheSpot.GroupBy(f => take.Body.WhoOf(f.Part))) yield return OnTheSpot(same.ToList());
+    }
+
+    private static Finding OnTheSpot(List<Finding> slides)
+    {
+        var worst = slides.MaxBy(s => s.Amount)!;
+        var parts = slides.OrderBy(s => s.From).Select(s => s.Part).Distinct().ToList();
+        return worst with
+        {
+            From = slides.Min(s => s.From), To = slides.Max(s => s.To),
+            Text = Text($"{string.Join(", ", parts)} {(parts.Count == 1 ? "slides" : "slide")} up to {worst.Amount:0.00} while on the floor. Right for a walk on the spot, wrong for a body that stands"),
+        };
+    }
+
+    private IReadOnlyList<(string Who, Finding Found)> Hovering => _hovering ??= FindHovering().ToList();
+
+    private IEnumerable<(string Who, Finding Found)> FindHovering()
+    {
+        if (take.Floor is not { } floor) yield break;
+        var worlds = take.Times(Take.FrameRate).Select(take.Place).ToList();
+        foreach (var body in _anatomy.Chains.Where(c => c.OnFloor && _shapes.ContainsKey(c.Parts[^1])).Select(c => c.Parts[^1]).GroupBy(take.Body.WhoOf))
+        {
+            var size = _sizes[body.Key];
+            var ends = body.Select(part => (Part: part, Height: worlds.Min(w => _shapes[part].LowestAt(w[part])) - (double)floor)).ToList();
+            var above = ends.Where(e => e.Height > size * TouchingFloor && e.Height <= size * JustAbove).ToList();
+            var standing = ends.Where(e => e.Height <= size * TouchingFloor).Select(e => e.Part).ToList();
+            if (above.Count == 0 || standing.Count == 0) continue;
+            var closest = above.MinBy(e => e.Height);
+            yield return (body.Key, new Finding(Level.Look, "floor", closest.Part, 0, take.Length, 0, closest.Height,
+                Text($"{string.Join(", ", above.Select(e => e.Part))} never {(above.Count == 1 ? "gets" : "get")} down to the floor, {closest.Height:0.00} above it at the lowest, while {string.Join(", ", standing)} {(standing.Count == 1 ? "stands" : "stand")} on it. Stretch the limb, or lower the body there")));
         }
     }
 
@@ -177,15 +228,16 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
         foreach (var stand in take.Planted)
         {
             var times = take.Times(Take.FrameRate).Where(t => t >= stand.From && t <= stand.To).ToList();
-            foreach (var run in Runs(times, times.Select(t => take.Missing(stand.Part, t)).ToList(), SmallMiss))
-                yield return new Finding(run.Worst >= BigMiss ? Level.Problem : Level.Look, "reach", stand.Part, run.From, run.To, run.At, run.Worst,
+            foreach (var run in Runs(times, times.Select(t => take.Missing(stand.Part, t)).ToList(), SizeAt(stand.Part) * SmallMiss))
+                yield return new Finding(run.Worst >= SizeAt(stand.Part) * BigMiss ? Level.Problem : Level.Look, "reach", stand.Part, run.From, run.To, run.At, run.Worst,
                     Text($"{stand.Part} is planted, but the limb is {run.Worst:0.00} too short or too folded to stay there. {(stand.Carries ? OtherHold : "Move the body, or plant it for a shorter time")}"));
         }
         foreach (var reach in take.Reaches)
         {
+            var size = SizeAt(_anatomy.Find(reach.Point)!.Part);
             var times = take.Times(Take.FrameRate).Where(t => t > reach.From && t < reach.To).Prepend(reach.From).Append(reach.To).ToList();
-            foreach (var run in Runs(times, times.Select(t => take.Missing(reach.Point, t)).ToList(), SmallMiss))
-                yield return new Finding(run.Worst >= BigMiss ? Level.Problem : Level.Look, "reach", new Anatomy(take.Body).Find(reach.Point)!.Part, run.From, run.To, run.At, run.Worst,
+            foreach (var run in Runs(times, times.Select(t => take.Missing(reach.Point, t)).ToList(), size * SmallMiss))
+                yield return new Finding(run.Worst >= size * BigMiss ? Level.Problem : Level.Look, "reach", new Anatomy(take.Body).Find(reach.Point)!.Part, run.From, run.To, run.At, run.Worst,
                     Text($"{reach.Point} misses its target ({reach.InWords}) by {run.Worst:0.00}, the limb is too short or too folded. {(reach.Carries ? OtherHold : "Move the body or the target")}"));
         }
     }
@@ -244,54 +296,72 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
     private bool IsHeldBy(string part, double time) => take.Reaches.Any(r => r.Carries && time >= r.From && time <= r.To && _anatomy.Find(r.Point)!.Part == part);
 
     private bool IsHeldAbove(double time, Dictionary<string, Xf> world, double floor, string who) => take.Reaches.Where(r => r.Carries && WhoOf(r) == who && time >= r.From && time <= r.To)
-        .Select(r => _anatomy.Find(r.Point)!).Any(p => (world[p.Part] * p.Offset).Position.Y > floor + TouchingFloor);
+        .Select(r => _anatomy.Find(r.Point)!).Any(p => (world[p.Part] * p.Offset).Position.Y > floor + _sizes[who] * TouchingFloor);
 
     private IEnumerable<Finding> Unbalanced() => take.Body.Everyone.SelectMany(m => Unbalanced(m.Name));
 
     private IEnumerable<Finding> Unbalanced(string who)
     {
+        if (Hovering.Any(h => h.Who == who)) yield break;
         if (take.Floor is not { } floor || take.Body.PartsOf(who).Take(2).Count() < 2) yield break;
         if (take.Planted.All(p => take.Body.WhoOf(p.Part) != who) && !_anatomy.Chains.Any(c => c.OnFloor && take.Body.WhoOf(c.Parts[0]) == who)) yield break;
         var times = take.Times(Take.FrameRate);
         var beyond = times.Select(t => IsCarried(who, t) || take.Flights.Any(f => f.Who == who && t > f.From && t < f.To) || take.Place(t) is var world && IsHeldAbove(t, world, floor, who) ? 0
-            : Balance.Beyond(take.Body, world, floor, take.Planted.Where(p => t >= p.From && t <= p.To).Select(p => p.Part).ToList(), who) ?? 0).ToList();
-        foreach (var run in Runs(times, beyond, OffBalance).Where(r => r.To - r.From >= LongOffBalance))
+            : Balance.Beyond(take.Body, world, floor, take.Planted.Where(p => t >= p.From && t <= p.To).Select(p => p.Part).ToList(), (float)(_sizes[who] * TouchingFloor), who) ?? 0).ToList();
+        foreach (var run in Runs(times, beyond, _sizes[who] * OffBalance).Where(r => r.To - r.From >= LongOffBalance))
             yield return new Finding(Level.Look, "balance", take.Body.CarrierOf(who)?.Part ?? take.Body.PartsOf(who).First().Key, run.From, run.To, run.At, run.Worst,
                 Text($"The weight of {(who.Length == 0 ? "the body" : who)} is {run.Worst:0.00} beyond what it stands on, it would tip over. Shift the body back, or move a foot or hand under it"));
     }
 
-    private static IEnumerable<Finding> Slides(string part, Vector3 size, IReadOnlyList<double> times, List<Dictionary<string, Xf>> worlds, List<double> heights)
+    private IEnumerable<Finding> Slides(string part, Vector3 size, IReadOnlyList<double> times, List<Dictionary<string, Xf>> worlds, List<double> heights)
     {
+        var body = SizeAt(part);
+        var touching = body * TouchingFloor;
+        var onTheSpot = take.Loops && Travel.PerRound(take, take.Body.WhoOf(part)) == Vector3.Zero;
         for (var start = 0; start < times.Count; start++)
         {
-            if (heights[start] > TouchingFloor) continue;
+            if (heights[start] > touching) continue;
             var end = start;
-            while (end + 1 < times.Count && heights[end + 1] <= TouchingFloor) end++;
-            var (far, farAt, path, slipped) = (0.0, start, 0.0, Vector3.Zero);
-            for (var i = start + 1; i <= end; i++)
+            while (end + 1 < times.Count && heights[end + 1] <= touching) end++;
+            var slips = Enumerable.Range(start + 1, end - start).Select(i => Slip(worlds[i - 1][part], worlds[i][part], size, (float)(body * SameHeight))).ToList();
+            var (landed, lifted) = (start, end);
+            if (!onTheSpot && end - start < times.Count - 1)
             {
-                var slip = Slip(worlds[i - 1][part], worlds[i][part], size);
+                bool IsFast(int i) => Flat(slips[i - start - 1]) >= FastFoot * body * (times[i] - times[i - 1]);
+                if (start > 0 || take.Loops) while (landed < end && IsFast(landed + 1)) landed++;
+                if (end < times.Count - 1 || take.Loops) while (lifted > landed && IsFast(lifted)) lifted--;
+            }
+            foreach (var (from, to, words) in landed == end ? [(start, end, "in passing. Lift it higher")] : new[] { (start, landed, "before it lands. Keep it higher until then"), (lifted, end, "when it lifts off. Lift it earlier, or faster") })
+            {
+                var skimmed = slips.Skip(from - start).Take(to - from).Sum(Flat);
+                if (skimmed >= body * (times[to] - times[from] >= SeenSkim ? LongSkim : FarSkim))
+                    yield return new Finding(Level.Look, "skim", part, times[from], times[to], times[from], skimmed, Text($"{part} skims the floor for {skimmed:0.00} {words}"));
+            }
+            var (far, farAt, path, slipped) = (0.0, landed, 0.0, Vector3.Zero);
+            for (var i = landed + 1; i <= lifted; i++)
+            {
+                var slip = slips[i - start - 1];
                 path += Flat(slip);
                 slipped += slip;
                 if (Flat(slipped) > far) (far, farAt) = (Flat(slipped), i);
             }
-            if (far >= Slide)
-                yield return new Finding(Level.Look, "slide", part, times[start], times[end], times[farAt], far,
+            if (far >= body * Slide)
+                yield return new Finding(Level.Look, "slide", part, times[landed], times[lifted], times[farAt], far,
                     Text($"{part} slides {far:0.00} away while on the floor, {path:0.00} in total"));
             start = end;
         }
     }
 
-    private static Vector3 Slip(Xf before, Xf after, Vector3 size)
+    private static Vector3 Slip(Xf before, Xf after, Vector3 size, float sameHeight)
     {
         var corners = Enumerable.Range(0, 8).Select(i => Box.Corner(size, i))
             .Select(c => (Height: (before.Apply(c).Y + after.Apply(c).Y) / 2, Moved: after.Apply(c) - before.Apply(c))).ToList();
         var lowest = corners.Min(c => c.Height);
-        var touching = corners.Where(c => c.Height < lowest + SameHeight).ToList();
+        var touching = corners.Where(c => c.Height < lowest + sameHeight).ToList();
         return touching.Aggregate(Vector3.Zero, (sum, c) => sum + c.Moved) / touching.Count;
     }
 
-    private IEnumerable<Finding> GoodPartsChanged()
+    public IEnumerable<Finding> GoodPartsChanged()
     {
         foreach (var (mark, then) in good ?? [])
         {
@@ -321,16 +391,20 @@ public sealed class MotionCheck(Take take, JointLimits limits, IReadOnlyList<(Go
     private static float Lowest(Xf place, Vector3 size) =>
         Enumerable.Range(0, 8).Min(i => place.Apply(Box.Corner(size, i)).Y);
 
-    private readonly record struct Streak(double From, double To, double At, int Index, double Worst);
+    internal readonly record struct Streak(double From, double To, double At, int Index, double Worst);
 
-    private static IEnumerable<Streak> Runs(IReadOnlyList<double> times, List<double> values, double limit)
+    internal static IEnumerable<Streak> Runs(IReadOnlyList<double> times, List<double> values, double limit, double gap = 0)
     {
         for (var start = 0; start < times.Count; start++)
         {
             if (values[start] < limit) continue;
             var (end, worst) = (start, start);
-            while (end + 1 < times.Count && values[end + 1] >= limit)
-                if (values[++end] > values[worst]) worst = end;
+            for (var next = start + 1; next < times.Count && (next == end + 1 || times[next] - times[end] <= gap); next++)
+            {
+                if (values[next] < limit) continue;
+                end = next;
+                if (values[end] > values[worst]) worst = end;
+            }
             yield return new Streak(times[start], times[end], times[worst], worst, values[worst]);
             start = end;
         }

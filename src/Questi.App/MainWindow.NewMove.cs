@@ -59,7 +59,7 @@ public partial class MainWindow
         try
         {
             var clips = RobloxClip.Read(path);
-            var body = _library.BodyFor(clips[0], _project!.LastBody(_library));
+            var body = _library.BodyFor(clips[0], _project!.UsualBody(_library));
             (_importFile, _offered) = (path, clips);
             ShowNewDialog(Making.Import);
             ShowBodies(body.Name);
@@ -81,7 +81,7 @@ public partial class MainWindow
             Making.Preset => "New preset",
             _ => "Import moves",
         };
-        PlaceChoice.IsVisible = making == Making.Project;
+        PlaceChoice.IsVisible = NewEngine.IsVisible = making == Making.Project;
         ImportChoices.IsVisible = making == Making.Import;
         LengthChoice.IsVisible = making == Making.Move;
         GoalChoice.IsVisible = making != Making.Preset;
@@ -89,7 +89,8 @@ public partial class MainWindow
         NameChoice.IsVisible = making != Making.Import || _offered.Count == 1;
         NewLength.Text = "";
         NewGoal.Text = "";
-        if (making != Making.Project) OfferBodies();
+        if (making == Making.Project) WithEngines(engines => NewEngine.Show(engines, _library.LastUnits, null));
+        else OfferBodies();
         if (making == Making.Import) OfferImports();
         NewName.Text = making switch
         {
@@ -108,12 +109,12 @@ public partial class MainWindow
     private void OfferBodies()
     {
         _library = _library.WithFreshBodies();
-        ShowBodies(_project?.ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description.Body);
+        ShowBodies(_project?.Description.Body ?? _project?.ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description.Body);
     }
 
     private void ShowBodies(string? wanted)
     {
-        Fill(BodyButtons, _library.Bodies, b => b.Name, b => _newBody = b);
+        FillBodies(BodyButtons, _library.Bodies, "", HeightInProject, BodyTileSize, b => _newBody = b);
         var index = Math.Max(0, _library.Bodies.ToList().FindIndex(b => b.Name == wanted));
         Mark(BodyButtons, BodyButtons.Children.ElementAtOrDefault(index));
         _newBody = _library.Bodies.ElementAtOrDefault(index);
@@ -164,7 +165,7 @@ public partial class MainWindow
             switch (_making)
             {
                 case Making.Project:
-                    Tell(NewProblem, TryOpen(Project.Create(NewFolder, new ProjectDescription(name, goal)).Folder));
+                    Tell(NewProblem, TryOpen(Project.Create(NewFolder, new ProjectDescription(name, goal).In(NewEngine.Read())).Folder));
                     break;
                 case Making.Preset:
                     if (_library.Presets.Has(name))

@@ -3,7 +3,10 @@ using System.Numerics;
 
 namespace Questi.Core;
 
-public sealed record Planted(string Part, double From, double To, double[]? Place = null, bool Toes = false, bool Carries = false);
+public sealed record Planted(string Part, double From, double To, double[]? Place = null, bool Toes = false, bool Carries = false)
+{
+    internal LayerSpot Spot { get; init; }
+}
 
 public sealed record Reach(string Point, double From, double To, double[]? Place = null, string? On = null, int? Joints = null, double? Blend = null,
     double[][]? Path = null, Ease Ease = Ease.Smooth, bool Carries = false)
@@ -14,7 +17,9 @@ public sealed record Reach(string Point, double From, double To, double[]? Place
 
     internal bool Joins { get; init; }
 
-    public string InWords => Path is not null ? $"along a path of {Path.Length} places{(On is null ? "" : $" on {On}")}" : On is not null ? $"on {On}" : Place is { } place
+    internal LayerSpot Spot { get; init; }
+
+    public string InWords => Spot.Adds ? $"moved from where it is{(Path is null ? "" : " along a path")}" : Path is not null ? $"along a path of {Path.Length} places{(On is null ? "" : $" on {On}")}" : On is not null ? $"on {On}" : Place is { } place
         ? string.Create(CultureInfo.InvariantCulture, $"at {place[0]:0.##} {place[1]:0.##} {place[2]:0.##}") : "stays where it is";
 
     public Reach Moved(Func<double, double> moved) => this with
@@ -63,6 +68,7 @@ public sealed partial class InverseKinematics
         public BodyPoint? On { get; init; }
         public PlacePath? Path { get; init; }
         public bool Flat { get; init; }
+        public LayerSpot Spot { get; init; }
         public JointChain? Chain { get; set; }
         public Pull? Before { get; set; }
         public Pull? After { get; set; }
@@ -100,7 +106,7 @@ public sealed partial class InverseKinematics
             }
         }
 
-        public bool Shares(Pull other) => Joints.Any(other.Joints.Contains) && !Together(this, other);
+        public bool Shares(Pull other) => Spot.Level == other.Spot.Level && Joints.Any(other.Joints.Contains) && !Together(this, other);
     }
 
     private readonly Rig _body;
@@ -128,7 +134,7 @@ public sealed partial class InverseKinematics
         _rest = body.RestOnItsOwn();
         _tracks = ObjectTrack.AllOf(body, anatomy, objects, length, loops, floor, (time, limb) => WorldOf(Solve(time, _pulls!.Count, null, null, NeededFor(limb)), limb),
             PosedFor, reaches.Where(r => Touches(r, anatomy, body)).Select(r => r.On!));
-        if (_tracks.Count > 0) _raw = time => new TimedPose(raw(time), time);
+        if (_tracks.Count > 0 || turns.Any(t => t.Spot.Along != Vector3.Zero)) _raw = time => new TimedPose(raw(time), time);
         _pulls = planted.Select(PullOf).Concat(reaches.Select(PullOf)).Concat(turns.Select(PullOf)).Select(p => p.Written())
             .SelectMany(p => loops ? p.InEveryRound(length) : [p]).OrderBy(p => p.From).ToList();
         if (loops)
@@ -373,19 +379,26 @@ public sealed partial class InverseKinematics
 
     private Xf OwnGoal(Pull pull, Dictionary<string, Xf> pose, double time)
     {
+        if (pull.Spot.Adds) return FreeOf(pull, pose) is var free ? free with { Position = free.Position + (pull.Path is { } way ? way.At(LocalTime(pull, time)) : Placed(null, Shift(pull.Reach!.Place!), pose)) } : default;
         if (pull.Flat) return Standing(pull, FreeOf(pull, pose), AnchorOf(pull));
-        if (pull.Path is { } path) return new Xf(Placed(pull.On, path.At(time - RoundOf(pull, time) * _length), pose) + ShiftOf(pull, time), Quaternion.Identity);
-        return new Xf(pull.On is null ? AnchorOf(pull).Place : PlaceOf(pull.On, pull.Reach!.Place, pose), Quaternion.Identity);
+        if (pull.Path is { } path) return new Xf(Placed(pull.On, path.At(LocalTime(pull, time)), pose) + ShiftOf(pull, time), Quaternion.Identity);
+        return new Xf(pull.On is null ? AnchorOf(pull).Place + pull.Spot.Along * (float)time : PlaceOf(pull.On, pull.Reach!.Place, pose), Quaternion.Identity);
     }
 
-    private double RoundOf(Pull pull, double time) => pull.Always ? Math.Floor((time - pull.WrittenFrom) / _length + 1e-9) : pull.Round;
+    private double PeriodOf(Pull pull) => pull.Spot.Every > 0 ? pull.Spot.Every : _length;
+
+    private double RoundOf(Pull pull, double time) => pull.Always || pull.Spot.Every > 0 ? Math.Floor((time - pull.WrittenFrom) / PeriodOf(pull) + 1e-9) : pull.Round;
+
+    private double LocalTime(Pull pull, double time) => time - RoundOf(pull, time) * PeriodOf(pull);
 
     private Vector3 TravelOf(Pull pull) => _travels.GetValueOrDefault(_body.WhoOf(pull.Part));
 
-    private Vector3 ShiftOf(Pull pull, double time) => pull.On is null ? TravelOf(pull) * (float)RoundOf(pull, time) : Vector3.Zero;
+    private Vector3 ShiftOf(Pull pull, double time) => pull.On is not null ? Vector3.Zero : (pull.Spot.Every > 0 ? pull.Spot.Further : TravelOf(pull)) * (float)RoundOf(pull, time) + pull.Spot.Along * (float)time;
 
     private Vector3 PlaceOf(BodyPoint? on, double[]? place, Dictionary<string, Xf> pose) =>
-        Placed(on, place is [var right, var up, var forward] ? new Vector3((float)right, (float)up, (float)-forward) : Vector3.Zero, pose);
+        Placed(on, place is null ? Vector3.Zero : Shift(place), pose);
+
+    private static Vector3 Shift(double[] place) => new((float)place[0], (float)place[1], (float)-place[2]);
 
     private Vector3 Placed(BodyPoint? on, Vector3 shift, Dictionary<string, Xf> pose) => on is null ? shift : WorldOf(pose, on.Part).Apply(on.Offset.Position + Vector3.Transform(shift, Quaternion.Conjugate(_rest[on.Part].Rotation)));
 
@@ -424,9 +437,10 @@ public sealed partial class InverseKinematics
         if (place is not null) return new Anchor(new Vector3((float)place[0], (float)place[1], (float)-place[2]), 0);
         if (pull.Stand is { Place: null } && goesOn) return AnchorOf(pull.Before!);
         var pose = Posed();
-        if (goesOn && pull.Reach is not null) return new Anchor(OwnGoal(pull.Before!, pose, pull.WrittenFrom).Position, 0);
+        var along = pull.Spot.Along * (float)pull.WrittenFrom;
+        if (goesOn && pull.Reach is not null) return new Anchor(OwnGoal(pull.Before!, pose, pull.WrittenFrom).Position - along, 0);
         var free = FreeOf(pull, pose);
-        return pull.Reach is not null ? new Anchor(free.Position, 0) : StandingAt(pull, free);
+        return pull.Reach is not null ? new Anchor(free.Position - along, 0) : StandingAt(pull, free);
     }
 
     private Anchor StandingAt(Pull pull, Xf free)
@@ -468,7 +482,7 @@ public sealed partial class InverseKinematics
         var contact = Vector3.Transform(new Vector3((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2), Quaternion.Conjugate(_rest[stand.Part].Rotation));
         return new Pull
         {
-            Name = stand.Part, Kind = $"planted {stand.Part}", From = stand.From, To = stand.To, Blend = UsualBlend, Joints = joints,
+            Name = stand.Part, Kind = $"planted {stand.Part}{InKind(stand.Spot)}", Spot = stand.Spot, From = stand.From, To = stand.To, Blend = UsualBlend, Joints = joints,
             Part = stand.Part, End = contact, Stand = stand, Flat = flat,
         };
     }
@@ -479,11 +493,13 @@ public sealed partial class InverseKinematics
         var point = HeldBy(_anatomy.Find(reach.Point)!, reach.From, reach.To);
         return new Pull
         {
-            Name = point.Name, Kind = $"reach {point.Name} {point.Part} {reach.Joints} {found?.Index}", Found = found, Moves = TrackOf(_tracks, _anatomy.Find(reach.Point)), From = reach.From, To = reach.To, Blend = reach.Blend ?? UsualBlend, Leaving = reach.Leaving,
+            Name = point.Name, Kind = $"reach {point.Name} {point.Part} {reach.Joints} {found?.Index}{InKind(reach.Spot)}", Spot = reach.Spot, Flat = reach.Spot.Adds && JointsUpFrom(point.Part, reach.Joints).Count > 1, Found = found, Moves = TrackOf(_tracks, _anatomy.Find(reach.Point)), From = reach.From, To = reach.To, Blend = reach.Blend ?? UsualBlend, Leaving = reach.Leaving,
             Joints = JointsUpFrom(point.Part, reach.Joints), Part = point.Part, End = point.Offset.Position, Reach = reach,
-            On = reach.On is null ? null : Following(_anatomy.Find(reach.On)!, reach.From, reach.To, Touches(reach, _anatomy, _body) ? (point.Part, point.Offset.Position) : null, reach.Joins), Path = reach.Path is { } path ? new PlacePath(path, reach.From, reach.To, reach.Ease, _loops ? _length : null) : null,
+            On = reach.On is null ? null : Following(_anatomy.Find(reach.On)!, reach.From, reach.To, Touches(reach, _anatomy, _body) ? (point.Part, point.Offset.Position) : null, reach.Joins), Path = reach.Path is { } path ? new PlacePath(path, reach.From, reach.Spot.Every > 0 ? reach.From + reach.Spot.Every : reach.To, reach.Ease, reach.Spot.Every > 0 ? reach.Spot.Every : _loops ? _length : null) : null,
         };
     }
+
+    private static string InKind(LayerSpot spot) => spot.Level == 0 ? "" : $" in layer {spot.Level}";
 
     private List<Joint> JointsUpFrom(string part, int? count)
     {
@@ -510,6 +526,7 @@ public sealed partial class InverseKinematics
                 return;
             }
             open.Add(pull);
+            foreach (var below in _pulls.Where(p => p.Spot.Level < pull.Spot.Level && p.Joints.Any(pull.Joints.Contains)).ToList()) Add(below);
             var causes = _pulls.Where(p => Together(p, pull) && pull.Turn is null && MeetsInTime(p, pull)).Append(pull).Where(p => p.On is not null).ToList();
             var needs = causes.Where(p => !p.Joins).SelectMany(p => MovedWith(p.On!, true)).Concat(_anatomy.UpFrom(pull.Joints[0].Parent)).ToHashSet();
             var joined = causes.Where(p => p.Joins).SelectMany(p => MovedWith(p.On!, false)).ToHashSet();

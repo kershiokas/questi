@@ -20,15 +20,12 @@ public static class LoopSeam
         var size = Math.Max(1e-6, take.Body.Size);
         var (end, last) = (take.Length, Math.Max(0, take.Length - Frame));
         var (first, final) = (take.Pose(0), take.Pose(end));
-        var carried = TravelOf(take, size);
+        var travelling = take.Body.Everyone.Select(m => m.Name).Where(who => Travel.PerRound(take, who) != Vector3.Zero).ToHashSet();
         var landing = LandingLimbs(take);
-        foreach (var away in carried)
-            yield return new Finding(Level.Look, "loop", away.Part, last, end, end, away.Distance,
-                Text($"{away.Part} ends {away.Distance:0.00} along the ground from where it starts, so every round jumps back. Export it in place, or bring it back to its start"));
         foreach (var joint in take.Body.Joints)
         {
             var (from, to) = (At(final, joint.Part), At(first, joint.Part));
-            var (turn, shift) = (from.DegreesTo(to), (double)Difference(take.Body, joint, from, to, carried.Any(c => take.Body.WhoOf(c.Part) == take.Body.WhoOf(joint.Part))).Length());
+            var (turn, shift) = (from.DegreesTo(to), (double)Difference(take.Body, joint, from, to, travelling.Contains(take.Body.WhoOf(joint.Part))).Length());
             if (turn >= SmallTurn || shift >= SmallShift * size)
             {
                 yield return new Finding(turn >= BigTurn || shift >= BigShift * size ? Level.Problem : Level.Look, "loop", joint.Part, last, end, end, turn,
@@ -48,14 +45,6 @@ public static class LoopSeam
         bool Begins(string part) => take.Planted.Any(p => p.Part == part && p.From < Frame);
         bool Ends(string part) => take.Planted.Any(p => p.Part == part && p.To > take.Length - Frame);
         return take.Planted.Select(p => p.Part).Distinct().Where(p => Begins(p) != Ends(p)).SelectMany(anatomy.LimbOf).ToHashSet();
-    }
-
-    private static List<(string Part, double Distance)> TravelOf(Take take, double size)
-    {
-        var (first, final) = (take.Place(0), take.Place(take.Length));
-        var carriers = take.Body.Joints.Where(j => take.Body.IsRoot(j.Parent) && !take.Body.Parts.ContainsKey(j.Parent))
-            .Select(j => (j.Part, Distance: (double)((final[j.Part].Position - first[j.Part].Position) with { Y = 0 }).Length())).ToList();
-        return carriers.GroupBy(c => take.Body.WhoOf(c.Part)).Select(g => g.MaxBy(c => c.Distance)).Where(c => c.Distance >= size * Travel.LeastShareOfBody).ToList();
     }
 
     private static Vector3 Difference(Rig body, Joint joint, Xf from, Xf to, bool travels)

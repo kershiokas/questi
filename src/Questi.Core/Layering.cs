@@ -2,7 +2,12 @@ using System.Text.Json.Serialization;
 
 namespace Questi.Core;
 
-public sealed record Layering(IReadOnlyList<string>? Parts = null, int Layer = Layering.Usual, string? Over = null, bool ByAi = false)
+public sealed record VersionLayers(IReadOnlyList<string>? Parts = null, string? Over = null, bool Additive = false)
+{
+    internal bool IsSameAs(VersionLayers other) => Over == other.Over && Additive == other.Additive && (Parts is null ? other.Parts is null : other.Parts is not null && Parts.SequenceEqual(other.Parts));
+}
+
+public sealed record Layering(IReadOnlyList<string>? Parts = null, int Layer = Layering.Usual, string? Over = null, bool ByAi = false, bool Additive = false)
 {
     public const int Lowest = 1;
     public const int Usual = 3;
@@ -10,11 +15,23 @@ public sealed record Layering(IReadOnlyList<string>? Parts = null, int Layer = L
 
     public static Layering None { get; } = new(ByAi: true);
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? Seen { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<int, VersionLayers>? Versions { get; init; }
+
+    internal VersionLayers ForVersion => new(Parts, Over, Additive);
+
+    internal Layering Of(int version) => Versions?.TryGetValue(version, out var own) == true ? this with { Parts = own.Parts, Over = own.Over, Additive = own.Additive } : this;
+
+    public bool MeansTheSameAs(Layering other) => Additive == other.Additive && (!Additive || Over == other.Over);
+
     [JsonIgnore]
     public bool IsUsual => Parts is null && Layer == Usual && Over is null;
 
     [JsonIgnore]
-    public string InWords => $"{(Parts is null ? "whole body" : $"only {string.Join(", ", Parts)}")}, layer {Layer} of {Highest}{(Over is null ? "" : $", shown over \"{Over}\"")}";
+    public string InWords => $"{(Parts is null ? "whole body" : $"only {string.Join(", ", Parts)}")}, layer {Layer} of {Highest}{(Over is null ? "" : Additive ? $", added to \"{Over}\"" : $", shown over \"{Over}\"")}";
 
     public Layering With(string part, bool alone, Rig body, Anatomy anatomy)
     {

@@ -43,7 +43,7 @@ public sealed class ReachTests
             var goal = new Vector3((float)place[0], (float)place[1], (float)-place[2]);
             foreach (var time in take.Times(120).Where(t => t is >= 0.3 and <= 0.7)) AssertNear(goal, Where(take, point, time), time);
             AssertSmooth(take, 20);
-            Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind is "reach" or "snap");
+            Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind is "reach" or "snap");
         }
     }
 
@@ -116,7 +116,7 @@ public sealed class ReachTests
     public void ATargetTooFarAwayIsReportedAndTheLimbStretches()
     {
         var take = Play(Data.R15, Leaning, new Reach("RightHand", 0.3, 0.7, [1, 1, 6]));
-        var finding = Assert.Single(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind == "reach");
+        var finding = Assert.Single(new MotionCheck(take).Run(), f => f.Kind == "reach");
         Assert.Equal((Level.Problem, "RightHand"), (finding.Level, finding.Part));
         Assert.Contains("RightHand misses its target (at 1 1 6)", finding.Text);
         AssertSmooth(take, 25);
@@ -139,7 +139,7 @@ public sealed class ReachTests
             var take = new Animation(1, sinking, floor, Planted: [new Planted(part, 0, 1)]).Play("T", body);
             Vector3 Bottom(double time) => take.Place(time)[part].Apply(new Vector3(0, -body.Parts[part].Y / 2, 0));
             foreach (var time in take.Times(60).Where(t => take.Missing(part, t) == 0)) Assert.True(Vector3.Distance(Bottom(time), Bottom(0)) < 0.04f, $"{part} {time}: {Bottom(time) - Bottom(0)}");
-            Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Part == part && f.Kind is "slide" or "reach");
+            Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Part == part && f.Kind is "slide" or "reach");
         }
     }
 

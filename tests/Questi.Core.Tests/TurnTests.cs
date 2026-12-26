@@ -20,7 +20,7 @@ public sealed class TurnTests
         var take = Play(R15(), Swaying, InFront, new Turn("Head", 0, 1, On: "RightHand"));
         foreach (var time in take.Times(60)) AssertLooks(take, "Head", Where(take, "RightHand", time).Position, time);
         AssertSmooth(take, 12);
-        Assert.DoesNotContain(new MotionCheck(take, take.Body.Limits).Run(), f => f.Kind == "turn");
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind == "turn");
         var target = Assert.Single(take.TurnTargets(0.4));
         Assert.True(target.Missing < 0.5 && Vector3.Distance(target.To, Where(take, "RightHand", 0.4).Position) < 0.01f);
     }
@@ -31,9 +31,9 @@ public sealed class TurnTests
         var take = Play(R15(), Still(R15()), [], new Turn("Head", 0.2, 0.8, Place: [-5, 1.5, -2]));
         var twist = new BodyAngles(take.Body).Read("Head", take.Pose(0.5)["Head"].Rotation).Twist;
         Assert.Equal(80, twist, 0);
-        var finding = Assert.Single(new MotionCheck(take, take.Body.Limits).Run(), f => f.Kind == "turn");
+        var finding = Assert.Single(new MotionCheck(take).Run(), f => f.Kind == "turn");
         Assert.Equal((Level.Problem, "Head"), (finding.Level, finding.Part));
-        Assert.DoesNotContain(new MotionCheck(take, take.Body.Limits).Run(), f => f.Kind == "bend");
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind == "bend");
         var shared = Play(R15(), Still(R15()), [], new Turn("Head", 0.2, 0.8, Place: [-5, 1.5, -2], Joints: 2));
         AssertLooks(shared, "Head", new Vector3(-5, 1.5f, 2), 0.5);
         Assert.True(shared.Pose(0.5)["UpperTorso"].DegreesTo(Xf.Identity) > 20);
@@ -46,7 +46,7 @@ public sealed class TurnTests
         {
             var take = Play(R15(), Swaying, [new("LeftHand", 0, 1, [-1.4, 0.3, 1.4])], new Turn("LeftHand", 0, 1, Way: way));
             AssertSmooth(take, 16);
-            Assert.DoesNotContain(new MotionCheck(take, take.Body.Limits).Run(), f => f.Kind == "snap");
+            Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind == "snap");
         }
     }
 

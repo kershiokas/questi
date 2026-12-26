@@ -145,7 +145,7 @@ public sealed class SkinTests : IDisposable
     private Library Empty()
     {
         Directory.CreateDirectory(Path.Combine(_folder, "rigs"));
-        return new Library(_folder, [], [], [], JointLimits.None, []);
+        return new Library(_folder, [], [], [], [], []);
     }
 
     private static Vector3[] Bent(Rig rig, Dictionary<string, Xf> pose)

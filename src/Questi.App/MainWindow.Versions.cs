@@ -16,6 +16,7 @@ public partial class MainWindow
         {
             _move!.GoBackTo(_library, _version);
             FollowVersions(true);
+            ShowMovesIfChanged();
         }
         catch (Exception problem) when (IsExpected(problem))
         {
@@ -53,6 +54,7 @@ public partial class MainWindow
             _chosen = null;
             _parts = PartChoice.None;
             View.Highlight = [];
+            ReadLayers();
             _playback.Restart(Shown!);
             _playback.Seek(Math.Min(time, take.Length));
             if (playing) _playback.Play();
@@ -78,7 +80,7 @@ public partial class MainWindow
             var (by, changes) = About(number);
             var inside = new StackPanel();
             inside.Children.Add(new TextBlock { Text = $"{number}   " + (number == _latest && number != _version ? "NEW   " : "") + by, TextTrimming = TextTrimming.CharacterEllipsis });
-            inside.Children.Add(new TextBlock { Text = changes, FontSize = 12, Foreground = (IBrush)this.FindResource("Quiet")!, TextWrapping = TextWrapping.Wrap });
+            inside.Children.Add(new TextBlock { Text = changes + LayersThen(number), FontSize = 12, Foreground = (IBrush)this.FindResource("Quiet")!, TextWrapping = TextWrapping.Wrap });
             if (costs.TryGetValue(number, out var cost))
                 inside.Children.Add(new TextBlock { Text = $"Tokens: {cost.InWords}", FontSize = 11, Foreground = (IBrush)this.FindResource("Quiet")!, TextWrapping = TextWrapping.Wrap });
             var button = new Button { Content = inside, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
@@ -92,6 +94,9 @@ public partial class MainWindow
         UseVersion.IsVisible = _version != _latest;
         UseVersion.Content = $"GO BACK TO VERSION {_version}";
     }
+
+    private string LayersThen(int number) => _move!.LayeringOf(number) is var then && (number == Move.FirstVersion && _move.Description.From is null || then.MeansTheSameAs(_move.NewestLayers)) ? ""
+        : then.Additive ? $"\nAdded to {_move.BaseOf(then)?.Description.Name ?? then.Over}" : "\nNot additive";
 
     private (string By, string Changes) About(int number)
     {

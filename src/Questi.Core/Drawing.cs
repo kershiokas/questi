@@ -68,6 +68,8 @@ public sealed record Angle(float Yaw, float Pitch, float Distance, float X, floa
     public static Angle From(Camera camera) =>
         new(camera.Yaw, camera.Pitch, camera.Distance, camera.Target.X, camera.Target.Y, camera.Target.Z);
 
+    public bool IsLike(Angle other) => new[] { Yaw - other.Yaw, Pitch - other.Pitch, Distance - other.Distance, X - other.X, Y - other.Y, Z - other.Z }.All(d => MathF.Abs(d) < 1e-3f);
+
     public Camera ToCamera() => new(Yaw, Pitch, Distance, new Vector3(X, Y, Z));
 }
 

@@ -2,12 +2,15 @@ namespace Questi.Core;
 
 public sealed partial record Library(
     string Folder, IReadOnlyList<Rig> Bodies, IReadOnlyList<Rig> Skeletons, IReadOnlyList<HeldObject> Objects,
-    JointLimits Limits, IReadOnlyList<string> Problems)
+    IReadOnlyList<ReadyLimits> ReadyLimits, IReadOnlyList<string> Problems)
 {
+    private const string PosesFolder = "poses";
     private const string SkeletonsFolder = "skeletons";
     private const string LimitsFolder = "limits";
 
     public string ProjectsFolder => Path.Combine(Folder, "projects");
+
+    public IReadOnlyList<Engine> Engines => Engine.ReadAll(Folder);
 
     public PresetShelf Presets => new(Path.Combine(Folder, "presets"));
 
@@ -72,6 +75,31 @@ public sealed partial record Library(
         foreach (var path in new[] { file, Path.ChangeExtension(file, ObjectModel.SettingsEnding), Setup.PathFor(file) }.Where(File.Exists)) Trash.Take(path);
     }
 
+    public Units? LastUnits
+    {
+        get
+        {
+            foreach (var folder in FindProjects().OrderByDescending(Directory.GetCreationTimeUtc))
+            {
+                try
+                {
+                    if (Project.Open(folder).Units is { } units) return units;
+                }
+                catch (ProjectProblem)
+                {
+                }
+            }
+            return null;
+        }
+    }
+
+    public Project AddProject(string name, string goal, string? body, Units units)
+    {
+        if (Project.FolderNameFor(name).Length == 0) throw new ProjectProblem("The project needs a name.");
+        var main = body is null ? null : BodyCalled(body).Name;
+        return Project.Create(Path.Combine(ProjectsFolder, Project.FolderNameFor(name)), new ProjectDescription(name.Trim(), goal.Trim(), Body: main).In(units));
+    }
+
     public string FreeName(string parent, string name)
     {
         for (var number = 1; ; number++)
@@ -88,15 +116,13 @@ public sealed partial record Library(
     {
         var folder = FindFolder();
         var problems = new List<string>();
-        var bodies = ReadBodies(folder, problems);
-        var skeletons = ReadAll(Path.Combine(folder, SkeletonsFolder), [".json"], path => WithSetup(Rig.Load(path) with { Source = path }, problems), problems);
-        var limits = ReadAll(Path.Combine(folder, LimitsFolder), [".json"], JointLimits.Load, problems).FirstOrDefault() ?? JointLimits.None;
-        (bodies, skeletons) = (WithLimits(bodies), WithLimits(skeletons));
-        var library = new Library(folder, bodies, skeletons, ReadObjects(folder, problems), limits, problems);
+        var limits = ReadAll(Path.Combine(folder, LimitsFolder), [".json"], Core.ReadyLimits.Load, problems);
+        var poses = ReadAll(Path.Combine(folder, PosesFolder), [".json"], Core.ReadyPoses.Load, problems);
+        var bodies = ReadBodies(folder, limits, poses, problems);
+        var skeletons = ReadAll(Path.Combine(folder, SkeletonsFolder), [".json"], path => WithSetup(Rig.Load(path) with { Source = path }, limits, poses, problems), problems);
+        var library = new Library(folder, bodies, skeletons, ReadObjects(folder, problems), limits, problems) { ReadyPoses = poses };
         library.Presets.Read(problems);
         return library;
-
-        List<Rig> WithLimits(List<Rig> rigs) => rigs.Select(r => r with { Limits = limits }).ToList();
     }
 
     private static List<HeldObject> ReadObjects(string folder, List<string> problems) => ReadAll(Path.Combine(folder, "objects"), [".json", ObjectModel.Ending],
@@ -109,11 +135,31 @@ public sealed partial record Library(
 
     public Library SaveSetup(Rig body, Setup setup)
     {
+        var file = body.Source ?? throw new ProjectProblem($"{body.Name} has no file.");
+        return Store(file, ReferenceEquals(setup.Limits, body.Setup.Limits) ? setup with { Limits = Setup.Read(file).Limits } : setup);
+    }
+
+    private Library Store(string file, Setup setup)
+    {
         CheckSetup(setup);
-        setup.Trimmed().Write(body.Source ?? throw new ProjectProblem($"{body.Name} has no file."));
+        setup.Trimmed().Write(file);
         return this with { Bodies = Bodies.Select(Fresh).ToList(), Skeletons = Skeletons.Select(Fresh).ToList() };
 
-        static Rig Fresh(Rig rig) => WithSetup(rig, []);
+        Rig Fresh(Rig rig) => WithSetup(rig, ReadyLimits, ReadyPoses, []);
+    }
+
+    public IReadOnlyList<ReadyPoses> ReadyPoses { get; init; } = [];
+
+    public Library SavePose(Rig body, string name, BodyPose pose)
+    {
+        Core.ReadyPoses.Add(BodyCalled(body.Name), name, pose);
+        return WithFreshBodies();
+    }
+
+    public Library DeletePose(Rig body, string name)
+    {
+        Core.ReadyPoses.Remove(BodyCalled(body.Name), name);
+        return WithFreshBodies();
     }
 
     public Library SaveSetup(HeldObject model, Setup setup)
@@ -130,12 +176,41 @@ public sealed partial record Library(
             throw new ProjectProblem($"Two points are called \"{twice.Key}\".");
     }
 
-    private static Rig WithSetup(Rig body, List<string> problems)
+    private static Rig WithSetup(Rig body, IReadOnlyList<ReadyLimits> ready, IReadOnlyList<ReadyPoses> poses, List<string> problems)
     {
         if (body.Source is not { } file) return body;
         var setup = ReadSetup(file, problems).Only(body.Joints.Select(j => j.Part).Append(body.Root).ToHashSet());
         var asInFile = body.AsInFile ?? body;
-        return BodyFit.Fitted(asInFile, setup.Turn, setup.Scale ?? 1) with { Setup = setup, Limits = body.Limits, AsInFile = asInFile };
+        var fitted = BodyFit.Fitted(asInFile, setup.Turn, setup.Scale ?? 1) with { Setup = setup, AsInFile = asInFile };
+        var usual = LimitsOf(() => Core.ReadyLimits.For(fitted, ready));
+        var old = LimitsOf(() => Core.ReadyLimits.For(fitted, ready.Where(r => r.ForOldVersions)));
+        return fitted with { ReadyLimits = usual, LimitsOfOldVersions = old, Limits = setup.Limits is { } own ? LimitsOf(() => JointLimits.Of(fitted, own)) : usual, Poses = PosesOf(fitted) };
+
+        IReadOnlyDictionary<string, BodyPose> PosesOf(Rig rig)
+        {
+            try
+            {
+                return Core.ReadyPoses.For(rig, poses);
+            }
+            catch (ProjectProblem problem)
+            {
+                problems.Add($"{body.Name}: {problem.Message}");
+                return new Dictionary<string, BodyPose>();
+            }
+        }
+
+        JointLimits LimitsOf(Func<JointLimits> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (ProjectProblem problem)
+            {
+                problems.Add($"{body.Name}: {problem.Message}");
+                return JointLimits.None;
+            }
+        }
     }
 
     private static Setup ReadSetup(string file, List<string> problems)

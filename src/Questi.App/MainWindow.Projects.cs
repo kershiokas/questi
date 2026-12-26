@@ -34,6 +34,7 @@ public partial class MainWindow
         PrepareVersions();
         PrepareObjects();
         PrepareBodies();
+        PrepareEngine();
         PreparePresets();
         PrepareCharacters();
         PrepareDeleting();
@@ -41,24 +42,19 @@ public partial class MainWindow
         PrepareTuning();
         PrepareSetup();
         PrepareLayers();
+        PrepareBases();
+        PreparePosing();
         PrepareExport();
         PrepareAi();
         Start.ProjectChosen += folder => SayIfAny(TryOpen(folder));
+        Start.OrderChosen += order =>
+        {
+            Remember(_settings with { Projects = order });
+            Start.ShowProjects(_library, order);
+        };
         Start.MoveChosen += folder => SayIfAny(TryOpenMove(folder));
         Start.Sent += async () => await SendComments();
         Start.GoalsSent += async () => await SendGoals();
-        Start.GravityChosen += gravity =>
-        {
-            try
-            {
-                _project = _project!.WithGravity(gravity);
-                ShowMovesPage();
-            }
-            catch (Exception problem) when (IsExpected(problem))
-            {
-                Say(problem.Message);
-            }
-        };
         ToProjects.Click += (_, _) => LeaveProject();
         ToMoves.Click += (_, _) =>
         {
@@ -194,7 +190,7 @@ public partial class MainWindow
     private void LearnBodies(IEnumerable<Move> moves)
     {
         var known = _library.Bodies.Concat(_library.Skeletons).Select(b => b.Name).ToHashSet();
-        if (moves.SelectMany(m => m.ReadCharacters().Others.Select(c => c.Body).Append(m.Description.Body)).Any(b => !known.Contains(b))) _library = _library.WithFreshBodies();
+        if (moves.SelectMany(m => m.ReadCharacters().Others.Select(c => c.Body).Append(m.Description.Body)).Append(_project?.Description.Body).OfType<string>().Any(b => !known.Contains(b))) _library = _library.WithFreshBodies();
     }
 
     private bool MayLeaveMove()
@@ -213,12 +209,14 @@ public partial class MainWindow
         _movesSeen = MovesNow();
         try
         {
-            LearnBodies(_project!.ReadMoves());
+            _project = Project.Open(_project!.Folder);
+            LearnBodies(_project.ReadMoves());
         }
         catch (Exception problem) when (IsExpected(problem))
         {
         }
         Start.ShowMoves(_library, _project!);
+        ShowMainBody();
         ShowSending();
     }
 
@@ -227,7 +225,7 @@ public partial class MainWindow
         LeaveMove();
         _project = null;
         ShowParts();
-        Start.ShowProjects(_library);
+        Start.ShowProjects(_library, _settings.Projects);
     }
 
     private void LeaveMove()
@@ -266,6 +264,7 @@ public partial class MainWindow
         SetDrawing(false);
         SetPlacing(false);
         SetLayering(false);
+        SetPosing(false);
         SetCasting(false);
         StopTuning();
         StopSetup();
@@ -276,17 +275,20 @@ public partial class MainWindow
         bool IsPresetList() => _inPresets && _draft is null;
     }
 
+    private const int DeepestShown = 5;
+    private const int StepInwards = 14;
+
     private void ShowMoveList()
     {
         _movesSeen = MovesNow();
         MoveList.Children.Clear();
-        foreach (var move in _project!.ReadMoves())
+        foreach (var (move, depth) in _project!.ReadMoveTree())
         {
             var drafts = move.ReadNotes().Drafts;
             var button = new Button
             {
-                Content = move.Description.Name.Replace('_', ' ') + (drafts > 0 ? $"  ({drafts} not sent)" : ""),
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                Content = move.Description.Name.Replace('_', ' ') + (drafts > 0 ? $"  ({drafts} not sent)" : "") + (ToCheckIn(move) is > 0 and var found ? $"  ({found} to check)" : ""),
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, Margin = new Avalonia.Thickness(Math.Min(depth, DeepestShown) * StepInwards, 0, 0, 0),
             };
             button.Classes.Set("chosen", move.Folder == _move?.Folder);
             button.Click += (_, _) =>
@@ -295,6 +297,7 @@ public partial class MainWindow
             };
             MoveList.Children.Add(button);
         }
+        CheckMovesOnBases();
     }
 
     private string MovesNow() => string.Join("|", _project!.FindMoves().Select(f => $"{f} {File.GetLastWriteTimeUtc(Path.Combine(f, "comments.json")).Ticks} {Directory.GetLastWriteTimeUtc(Path.Combine(f, "versions")).Ticks} {File.GetLastWriteTimeUtc(Path.Combine(f, "layers.json")).Ticks}"));
@@ -468,6 +471,7 @@ public partial class MainWindow
         View.Highlight = parts.Parts(anatomy);
         Comments.SetParts(parts, anatomy);
         Retarget(Bar.Mark, View.Highlight, parts.Name(anatomy));
+        ShowPoseParts();
     }
 
     private void LeaveEmptyBox()
@@ -475,7 +479,7 @@ public partial class MainWindow
         if (!Comments.HasWords) FocusManager?.Focus(null);
     }
 
-    private void HideDialogs() => Cover.IsVisible = NewDialog.IsVisible = BodyDialog.IsVisible = TellDialog.IsVisible = PictureDialog.IsVisible = ExportDialog.IsVisible = CloseDialog.IsVisible = AskDialog.IsVisible = false;
+    private void HideDialogs() => Cover.IsVisible = NewDialog.IsVisible = BodyDialog.IsVisible = MainBodyDialog.IsVisible = EngineDialog.IsVisible = TellDialog.IsVisible = PictureDialog.IsVisible = ExportDialog.IsVisible = CloseDialog.IsVisible = AskDialog.IsVisible = false;
 
     private async Task<string?> AskForFolder(string title)
     {

@@ -17,7 +17,7 @@ public partial class MainWindow
         {
             try
             {
-                return _move?.LikenessInWords(comment, _move.Play(_library, comment.Version)) ?? [];
+                return _move?.LikenessInWords(comment, _move.PlayShown(_library, comment.Version)) ?? [];
             }
             catch (Exception problem) when (problem is ProjectProblem or IOException or UnauthorizedAccessException)
             {
@@ -69,7 +69,7 @@ public partial class MainWindow
         if (_move is not { } move) return null;
         try
         {
-            var take = move.Play(_library, comment.Version);
+            var take = move.PlayShown(_library, comment.Version);
             return await Task.Run(() => move.ComparisonOf(comment, take));
         }
         catch (Exception problem) when (problem is ProjectProblem or IOException or UnauthorizedAccessException)

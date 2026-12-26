@@ -14,6 +14,12 @@ public sealed partial record Take(
 
     public bool Loops { get; init; }
 
+    internal Animation? Written { get; init; }
+
+    public Layering? Layers { get; init; }
+
+    public bool Travels { get; init; }
+
     public IReadOnlyDictionary<string, IReadOnlyList<double>>? WrittenMoments { get; init; }
 
     public IReadOnlyList<Repeat> Repeats { get; init; } = [];

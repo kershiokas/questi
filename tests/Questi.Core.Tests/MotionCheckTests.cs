@@ -5,7 +5,7 @@ namespace Questi.Core.Tests;
 
 public class MotionCheckTests
 {
-    private static readonly JointLimits Limits = JointLimits.Load(Path.Combine(Data.Folder, "limits", "r15.json"));
+    private static JointLimits Limits => ReadyLimits.For(Data.R15, [ReadyLimits.Load(Path.Combine(Data.Folder, "limits", "r15.json"))]);
     private static readonly HeldObject Sword = HeldObject.Load(Path.Combine(Data.Folder, "objects", "sword.json"));
 
     [PersonFact]
@@ -84,7 +84,7 @@ public class MotionCheckTests
     }
 
     private static IReadOnlyList<Finding> Check(Func<double, IReadOnlyDictionary<string, Xf>> pose, bool onFloor = false, Rig? body = null) =>
-        new MotionCheck(MakeTake(pose, onFloor, body ?? Data.R15), Limits).Run();
+        new MotionCheck(MakeTake(pose, onFloor, (body ?? Data.R15) with { Limits = Limits })).Run();
 
     private static Take MakeTake(Func<double, IReadOnlyDictionary<string, Xf>> pose, bool onFloor, Rig body) =>
         new("Test", body, 1, onFloor ? body.LowestPoint(body.Solve(new Dictionary<string, Xf>())) : null, [], pose);

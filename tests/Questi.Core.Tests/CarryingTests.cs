@@ -20,7 +20,7 @@ public sealed class CarryingTests
                     Assert.True(free.Pose(time).GetValueOrDefault(joint.Part, Xf.Identity).DegreesTo(take.Pose(time).GetValueOrDefault(joint.Part, Xf.Identity)) < 0.5, $"{body.Name}, {joint.Part} at {time}");
             }
             Assert.True(Vector3.Distance(Where(free, point, 1), start) > 0.5f);
-            Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind is "carry" or "reach");
+            Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind is "carry" or "reach");
         }
     }
 
@@ -105,7 +105,7 @@ public sealed class CarryingTests
             Assert.True(Vector3.Distance(take.Place(edge - 1e-4)["LowerTorso"].Position, take.Place(edge + 1e-4)["LowerTorso"].Position) < 0.02f);
         Assert.InRange(Lowest(take, "LeftFoot", 1) - floor, -0.01, 0.01);
         Assert.InRange(take.Place(1)["LeftFoot"].Position.Z, -6.3f, -5.7f);
-        Assert.DoesNotContain(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind == "carry");
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f.Kind == "carry");
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public sealed class CarryingTests
     public void APointFarFromItsPlaceIsReported()
     {
         var take = new Animation(1, [Still("belly")], Reach: [new Reach("f0", 0.5, 1, [6, 3, 0], Carries: true)]).Play("T", Invented.Spider());
-        Assert.Contains(new MotionCheck(take, JointLimits.None).Run(), f => f is { Kind: "carry", Level: Level.Problem, Part: "f0" });
+        Assert.Contains(new MotionCheck(take).Run(), f => f is { Kind: "carry", Level: Level.Problem, Part: "f0" });
         AssertFlows(take, EasedPeak(take), "far");
     }
 
@@ -140,7 +140,7 @@ public sealed class CarryingTests
     {
         var floor = Data.R15.LowestPoint(Data.R15.Solve(new Dictionary<string, Xf>()));
         IEnumerable<Finding> Run(bool carries) => new MotionCheck(new Animation(1, [new KeyPose(0, Parts: new Dictionary<string, PartPose> { ["LowerTorso"] = new(50, Move: [0, -0.6, 0]) })], floor,
-            Reach: [new Reach("RightHand", 0, 1, Carries: carries)]).Play("T", Data.R15), JointLimits.None).Run();
+            Reach: [new Reach("RightHand", 0, 1, Carries: carries)]).Play("T", Data.R15)).Run();
         Assert.Contains(Run(false), f => f.Kind == "balance");
         Assert.DoesNotContain(Run(true), f => f.Kind == "balance");
     }
@@ -150,7 +150,7 @@ public sealed class CarryingTests
     {
         var floor = Data.R15.LowestPoint(Data.R15.Solve(new Dictionary<string, Xf>()));
         IEnumerable<Finding> Run(bool carries) => new MotionCheck(new Animation(1, [new KeyPose(0, Parts: One("LowerTorso", new PartPose())), new KeyPose(1, Parts: One("LowerTorso", new PartPose(0, 0, 180)))], floor,
-            Reach: [new Reach("LeftFoot", 0, 1, Carries: carries)]).Play("T", Data.R15), JointLimits.None).Run();
+            Reach: [new Reach("LeftFoot", 0, 1, Carries: carries)]).Play("T", Data.R15)).Run();
         Assert.DoesNotContain(Run(true), f => f is { Kind: "slide", Part: "LeftFoot" });
         Assert.Contains(Run(true), f => f is { Kind: "slide", Part: "RightFoot" });
     }
@@ -159,7 +159,7 @@ public sealed class CarryingTests
     public void LettingGoWithoutRisingIsExplained()
     {
         var take = new Animation(1, [Bend(0, 0), Bend(1, 0)], -3, Flight: [new Flight(0.4, 0.8)], Reach: [new Reach("RightHand", 0, 0.4, [0, 4, 0], Carries: true)]).Play("T", Data.R15);
-        Assert.Contains(new MotionCheck(take, JointLimits.None).Run(), f => f.Kind == "flight" && f.Text.Contains("lets go"));
+        Assert.Contains(new MotionCheck(take).Run(), f => f.Kind == "flight" && f.Text.Contains("lets go"));
     }
 
     [Fact]

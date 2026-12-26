@@ -3,16 +3,25 @@ using System.Text.Json.Serialization;
 namespace Questi.Core;
 
 public sealed record ProjectDescription(string Name, string Goal, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Gravity = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Preset = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Preset = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Body = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Engine = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Meters = null)
 {
     public const double UsualGravity = 196.2;
-    public const double WeakestGravity = 0.1;
-    public const double StrongestGravity = 5000;
+
+    public ProjectDescription In(Units units) => this with { Engine = units.Engine, Meters = units.Meters, Gravity = units.Gravity };
 }
 
 public sealed record ExportedFile(string Path, string Body, IReadOnlyList<Move> Moves, string? Travel = null)
 {
     public IReadOnlyList<string> Joints { get; init; } = [];
+
+    public string? Warning { get; init; }
+
+    public IReadOnlyList<string> Speeds { get; init; } = [];
+
+    public IReadOnlyList<string> Jumps { get; init; } = [];
 
     public IReadOnlyList<ExportedFile> Others { get; init; } = [];
 
@@ -37,6 +46,8 @@ public sealed class Project
     public ProjectDescription Description { get; }
 
     public double Gravity => Description.Gravity ?? ProjectDescription.UsualGravity;
+
+    public Units? Units => Description.Meters is { } meters ? new Units(Description.Engine, meters, Gravity) : null;
 
     public string MovesFolder => Path.Combine(Folder, "moves");
 
@@ -70,14 +81,13 @@ public sealed class Project
         return new Project(folder, ProjectFiles.Read<ProjectDescription>(Path.Combine(folder, DescriptionFile)));
     }
 
-    public Project WithGravity(double gravity)
-    {
-        if (gravity is not (>= ProjectDescription.WeakestGravity and <= ProjectDescription.StrongestGravity))
-            throw new ProjectProblem(FormattableString.Invariant($"Gravity must be from {ProjectDescription.WeakestGravity} to {ProjectDescription.StrongestGravity}."));
-        return Described(d => d with { Gravity = gravity });
-    }
+    public Project WithUnits(Units units) => Described(d => d.In(units.Checked()));
 
     public Project WithPreset(string? preset) => Described(d => d with { Preset = preset });
+
+    public Project WithBody(Library library, string? body) => body is null || library.Bodies.Any(b => b.Name == body)
+        ? Described(d => d with { Body = body })
+        : throw new ProjectProblem($"The body \"{body}\" is not in Questi.");
 
     private Project Described(Func<ProjectDescription, ProjectDescription> change)
     {
@@ -90,6 +100,35 @@ public sealed class Project
         : Directory.EnumerateDirectories(MovesFolder).Where(Move.IsMove).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
     public IReadOnlyList<Move> ReadMoves() => FindMoves().Select(f => Move.Open(this, f)).ToList();
+
+    public IReadOnlyList<(Move Move, int Depth)> ReadMoveTree()
+    {
+        var moves = ReadMoves();
+        var bases = moves.ToDictionary(m => m.Folder, BaseFolder);
+        var (sorted, seen) = (new List<(Move, int)>(), new HashSet<string>());
+        foreach (var move in moves.Where(m => bases[m.Folder] is not { } below || !bases.ContainsKey(below))) Add(move, 0);
+        foreach (var move in moves) Add(move, 0);
+        return sorted;
+
+        void Add(Move move, int depth)
+        {
+            if (!seen.Add(move.Folder)) return;
+            sorted.Add((move, depth));
+            foreach (var above in moves.Where(m => bases[m.Folder] == move.Folder)) Add(above, depth + 1);
+        }
+
+        static string? BaseFolder(Move move)
+        {
+            try
+            {
+                return move.Base?.Folder;
+            }
+            catch (ProjectProblem)
+            {
+                return null;
+            }
+        }
+    }
 
     public IReadOnlyDictionary<string, int> LatestVersions() => ReadMoves().ToDictionary(m => m.Folder, m => m.LatestVersion);
 
@@ -140,7 +179,11 @@ public sealed class Project
             folder => RobloxAnimation.Write(Move.ImportIn(folder), Motion.Of(take, name)));
     }
 
-    public Rig? LastBody(Library library)
+    public Rig? UsualBody(Library library) => Description.Body is { } main
+        ? library.Bodies.FirstOrDefault(b => b.Name == main) ?? throw new ProjectProblem($"The main body \"{main}\" of {Description.Name} is not in Questi. Import it or choose another one.")
+        : LastBody(library) ?? (library.Bodies.Count == 1 ? library.Bodies[0] : null);
+
+    private Rig? LastBody(Library library)
     {
         var last = ReadMoves().OrderBy(m => Directory.GetCreationTimeUtc(m.Folder)).LastOrDefault()?.Description.Body;
         return library.Bodies.FirstOrDefault(b => b.Name == last);
@@ -185,13 +228,13 @@ public sealed class Project
 
     private static int NextRound(IReadOnlyList<Move> moves) => moves.SelectMany(m => m.ReadNotes().Comments).Select(c => c.Round).DefaultIfEmpty(0).Max() + 1;
 
-    public IReadOnlyList<ExportedFile> ExportToRoblox(Library library, IReadOnlyList<Move> moves, bool loops = false, bool inPlace = false)
+    public IReadOnlyList<ExportedFile> ExportToRoblox(Library library, IReadOnlyList<Move> moves, bool loops = false, bool inPlace = false, bool merge = false)
     {
         if (moves.Count == 0) throw new ProjectProblem("There is no move to export.");
-        var kinds = moves.SelectMany(m => m.ToRobloxMotions(library, null, loops, inPlace).Select(o => (Move: m, o.Motion, o.Who)))
+        var kinds = moves.SelectMany(m => m.ToRobloxMotions(library, null, loops, inPlace, merge).Select(o => (Move: m, o.Motion, o.Who)))
             .GroupBy(m => string.Join("|", m.Motion.Body.Joints.Select(j => $"{j.Parent}>{j.Part}").Order(StringComparer.Ordinal))).ToList();
         Directory.CreateDirectory(ExportsFolder);
-        var name = $"{Path.GetFileName(Folder)}_moves";
+        var name = $"{Path.GetFileName(Folder)}_moves{(merge && moves.Any(m => m.CanMerge()) ? "_merged" : "")}";
         return kinds.Select(kind =>
         {
             var body = kind.First().Motion.Body.Name;
@@ -202,7 +245,7 @@ public sealed class Project
             var travel = travels ? start + RobloxTravel.FileEnd + RobloxAnimation.Ending : null;
             RobloxAnimation.Write(path, motions);
             if (travel is not null) RobloxTravel.Write(travel, motions);
-            return new ExportedFile(path, body, kind.Select(m => m.Move).DistinctBy(m => m.Folder).ToList(), travel) { Joints = JointsOf(motions), Places = Move.PlacesIn(kind.Select(m => (m.Motion, m.Who))) };
+            return new ExportedFile(path, body, kind.Select(m => m.Move).DistinctBy(m => m.Folder).ToList(), travel) { Joints = JointsOf(motions), Places = Move.PlacesIn(kind.Select(m => (m.Motion, m.Who))), Warning = RobloxKind.WarningFor(motions.Select(m => m.Body)), Jumps = Move.JumpsIn(motions), Speeds = Move.SpeedsIn(motions) };
         }).ToList();
     }
 

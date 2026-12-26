@@ -152,6 +152,14 @@ public class DrawingTests
         }
     }
 
+    [PersonFact]
+    public void ADrawingMadeCloseUpGetsCloseAngles()
+    {
+        int Marked(Camera camera) => DrawingSheet.Draw(Resting, Read(Sketch(camera, Arrow(camera, Hand, Hand + Vector3.UnitY * 0.1f)))).Picture is var sheet
+            ? Enumerable.Range(0, sheet.Pixels.Length).Count(i => i % sheet.Width > 402 && (sheet.Pixels[i] & 0xFFFFFF) == 0xFF3B3F) : 0;
+        Assert.True(Marked(Front with { Distance = 4, Target = Hand }) > 2 * Marked(Front));
+    }
+
     private static Drawing Read(params Sketch[] sketches) => DrawingReader.Read(Resting, 0, sketches);
 
     private static Sketch Sketch(Camera camera, params Stroke[] strokes) => new(Angle.From(camera), strokes);

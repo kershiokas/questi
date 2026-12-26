@@ -75,7 +75,7 @@ public sealed class PresetTests : IDisposable
     public void NewMovesStartWithThePresetOfTheProject()
     {
         _library.Presets.Save("Set", Person, Pair);
-        var project = MakeProject("a").WithPreset("Set").WithGravity(40);
+        var project = MakeProject("a").WithPreset("Set").WithUnits(new Units(null, 1, 40));
         Assert.Equal("Set", Project.Open(project.Folder).Description.Preset);
         Assert.Equal(2, project.AddMove(_library, About("Fits", Person)).ReadObjects().Objects.Count);
         Assert.Empty(project.AddMove(_library, About("Other body", Other)).ReadObjects().Objects);

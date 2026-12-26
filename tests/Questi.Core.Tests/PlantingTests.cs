@@ -51,7 +51,7 @@ public sealed class PlantingTests
         var free = Play(null);
         Assert.True((free.Place(0.5)["LeftFoot"].Position - free.Place(0)["LeftFoot"].Position).Length() > 0.3f);
         Assert.Equal(free.Place(0.5)["RightFoot"].Position, take.Place(0.5)["RightFoot"].Position);
-        Assert.DoesNotContain(new MotionCheck(take, Library.Load().Limits).Run(), f => f is { Part: "LeftFoot", Kind: "slide" or "reach" or "floor" });
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f is { Part: "LeftFoot", Kind: "slide" or "reach" or "floor" });
     }
 
     [PersonFact]
@@ -93,7 +93,7 @@ public sealed class PlantingTests
         Vector3 Toes(double time) => take.Place(time)["LeftFoot"].Apply(new Vector3(0, -0.15f, -0.5f));
         foreach (var time in take.Times(60).Where(t => take.Missing("LeftFoot", t) == 0)) Assert.True((Toes(time) - Toes(0)).Length() < 0.05f, $"{time}: {Toes(time)}");
         Assert.True(take.Place(1)["LeftFoot"].Apply(new Vector3(0, -0.15f, 0.5f)).Y > Floor + 0.3);
-        Assert.DoesNotContain(new MotionCheck(take, Library.Load().Limits).Run(), f => f is { Part: "LeftFoot", Kind: "slide" });
+        Assert.DoesNotContain(new MotionCheck(take).Run(), f => f is { Part: "LeftFoot", Kind: "slide" });
     }
 
     [PersonFact]
@@ -108,7 +108,7 @@ public sealed class PlantingTests
     {
         KeyPose[] away = [new(0, Parts: Legs(10, -20, 10, new PartPose())), new(1, Parts: Legs(10, -20, 10, new PartPose(Move: [0, 0.3, 1.8])))];
         var take = new Animation(1, away, Floor, Planted: [new Planted("LeftFoot", 0, 1)]).Play("T", Body);
-        var finding = Assert.Single(new MotionCheck(take, Library.Load().Limits).Run(), f => f.Kind == "reach");
+        var finding = Assert.Single(new MotionCheck(take).Run(), f => f.Kind == "reach");
         Assert.Equal((Level.Problem, "LeftFoot"), (finding.Level, finding.Part));
         Assert.True(take.Pose(1).Values.All(p => float.IsFinite(p.Rotation.W)));
     }

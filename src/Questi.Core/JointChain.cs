@@ -8,8 +8,10 @@ internal sealed class JointChain
     private const double DeepestFold = 150 * Math.PI / 180;
     private const double ClearFold = 15 * Math.PI / 180;
     private const double SmallFold = 10 * Math.PI / 180;
+    private const double StrongRest = 40 * Math.PI / 180;
+    private const double LeastWritten = 3;
+    private const double SameWay = 0.7;
     private const double LeastShare = 0.35;
-    private const double HingeShare = 0.2;
     private const int Steps = 24;
     private const int Halvings = 24;
 
@@ -47,16 +49,24 @@ internal sealed class JointChain
         var part = _joints[folding.Index].Part;
         var bend = body.LimitOf(part)?.Bend;
         var backward = bend is { } range && range.High < -range.Low;
-        if (bend is { } known && Math.Min(Math.Abs(known.Low), Math.Abs(known.High)) <= HingeShare * Math.Max(Math.Abs(known.Low), Math.Abs(known.High)))
+        if (bend is { FoldsOneWay: true })
             return folding with { Axis = AxisOf(_angles.Turn(part, new PartAngles(backward ? -30 : 30, 0, 0))), OneWay = true };
 
         var strongest = samples.Select(s => _angles.Read(part, Written(s, folding.Index).Rotation)).MaxBy(a => Math.Abs(a.Bend) + Math.Abs(a.Side));
         var written = _angles.Turn(part, strongest with { Twist = 0 });
         var rest = Across(bows[0].Into, bows[0].Onward);
         var axis = new Xf(Vector3.Zero, written).DegreesTo(Xf.Identity) >= ClearFold * 180 / Math.PI ? AxisOf(written)
-            : rest.Length() >= Math.Sin(ClearFold) ? Vector3.Normalize(rest)
+            : RestDecides(part, bows[0], rest) ? Vector3.Normalize(rest)
+            : _angles.FollowsLimbs && new Xf(Vector3.Zero, written).DegreesTo(Xf.Identity) >= LeastWritten ? AxisOf(written)
             : Vector3.Transform(ForwardAxis(along) * (backward ? -1 : 1), Quaternion.Conjugate(frame));
         return folding with { Axis = bows.Select(b => AngleOf(b, axis)).MaxBy(Math.Abs) <= -ClearFold ? -axis : axis };
+    }
+
+    private bool RestDecides(string part, Bow bow, Vector3 rest)
+    {
+        if (rest.Length() < Math.Sin(ClearFold)) return false;
+        return !_angles.FollowsLimbs || Math.Atan2(rest.Length(), Vector3.Dot(Vector3.Normalize(bow.Into), Vector3.Normalize(bow.Onward))) >= StrongRest
+            || Math.Abs(Vector3.Dot(Vector3.Normalize(rest), AxisOf(_angles.Turn(part, new PartAngles(30, 0, 0))))) >= SameWay;
     }
 
     private static Vector3 AxisOf(Quaternion turn) => Vector3.Normalize(new Vector3(turn.X, turn.Y, turn.Z) * (turn.W < 0 ? -1 : 1));

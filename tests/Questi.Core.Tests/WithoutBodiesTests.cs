@@ -12,7 +12,7 @@ public sealed class WithoutBodiesTests : IDisposable
     [Fact]
     public void QuestiStartsEmptyAndAsksForABody()
     {
-        var library = new Library(_folder, [], [], [], JointLimits.None, []);
+        var library = new Library(_folder, [], [], [], [], []);
         Assert.Empty(library.WithFreshBodies().Bodies);
         var project = Project.Create(Path.Combine(_folder, "zoo"), new ProjectDescription("Zoo", ""));
         var commands = new Commands(library, new CommandSpeech());

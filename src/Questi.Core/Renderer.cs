@@ -9,11 +9,11 @@ public sealed class Renderer
 {
     private const int Detail = 2;
     private const int BandHeight = 32;
-    private const float NearLimit = 0.1f;
     private const uint Background = 0xFF14161A;
     private const uint HighlightEdge = 0xFFFF3B3F;
     private const int NoPart = -1;
     private const int NoSkin = -1;
+    private const int LeftOut = -2;
     private const float SamePlaneStep = 2e-5f;
     private const float SkinStep = 0.02f;
 
@@ -42,6 +42,8 @@ public sealed class Renderer
     private readonly record struct Surface(
         Picture? Texture, Vector3 Color, Vector2 UvA, Vector2 UvB, Vector2 UvC, float LightA, float LightB, float LightC);
 
+    private readonly record struct Corner(Vector3 Place, Vector2 Uv, float Light);
+
     private readonly List<Triangle> _triangles = [];
     private readonly List<Surface> _skins = [];
     private readonly List<string> _names = [];
@@ -60,18 +62,26 @@ public sealed class Renderer
     private Vector3 _right;
     private Vector3 _up;
     private float _scale;
+    private float _near;
 
     public void Draw(Picture picture, Camera camera, Rig rig, IReadOnlyDictionary<string, Xf> world, float? floor,
         IReadOnlyList<Trail>? trails = null, IReadOnlyList<string>? highlight = null, float unitsHigh = 1,
-        IReadOnlyDictionary<string, uint>? tints = null)
+        IReadOnlyDictionary<string, uint>? tints = null, Vector3 floorMiddle = default, Vector3 floorShift = default,
+        IReadOnlySet<string>? only = null)
     {
         Prepare(picture, camera, unitsHigh);
         _names.Clear();
-        if (floor is { } height && _eye.Y > height) AddFloor(height);
+        if (floor is { } height && _eye.Y > height) AddFloor(height, floorMiddle, floorShift);
         var part = 0;
         foreach (var (name, size) in rig.Parts)
         {
             if (!world.TryGetValue(name, out var place)) continue;
+            if (only?.Contains(name) == false)
+            {
+                _names.Add(name);
+                part++;
+                continue;
+            }
             if (rig.Meshes.TryGetValue(name, out var meshes))
                 foreach (var mesh in meshes) AddMesh(place, mesh, part);
             else
@@ -80,8 +90,8 @@ public sealed class Renderer
             part++;
         }
         var bodyParts = part;
-        foreach (var skin in rig.Skins) AddSkin(skin, world);
-        foreach (var prop in rig.Props)
+        foreach (var skin in rig.Skins) AddSkin(skin, world, only);
+        foreach (var prop in only is null ? rig.Props : [])
         {
             if (!world.TryGetValue(prop.Owner, out var place)) continue;
             if (prop.Meshes is null) AddBox(place * prop.Offset, prop.Size, PropColor(prop.Name), part);
@@ -121,6 +131,12 @@ public sealed class Renderer
         return Vector3.Dot(outward, _eye - here.Point) < 0 ? -outward : outward;
     }
 
+    public int CountOf(IReadOnlySet<string> names)
+    {
+        var wanted = _names.Select(names.Contains).ToArray();
+        return _parts.Count(p => p != NoPart && wanted[p]);
+    }
+
     public string? PartAt(int x, int y) => HitAt(x, y)?.Part;
 
     public Hit? HitAt(int x, int y)
@@ -147,6 +163,7 @@ public sealed class Renderer
             _parts = new int[_width * _height];
         }
         _eye = camera.Eye;
+        _near = camera.Near;
         _forward = camera.Forward;
         (_right, _up) = camera.Sides;
         _scale = _height / 2f / unitsHigh / Camera.Slope;
@@ -161,21 +178,22 @@ public sealed class Renderer
     private static Vector3 PropColor(string prop) =>
         prop == "BladeBody" ? new Vector3(238, 243, 250) : new Vector3(74, 78, 86);
 
-    private void AddFloor(float height)
+    private void AddFloor(float height, Vector3 middle, Vector3 shift)
     {
         const int reach = 8;
+        var (right, back) = (MathF.Round(middle.X - shift.X) + shift.X, MathF.Round(middle.Z - shift.Z) + shift.Z);
         for (var line = -reach; line <= reach; line++)
             for (var step = -reach; step < reach; step++)
             {
-                AddFloorLine(new Vector3(line, height, step), new Vector3(line, height, step + 1));
-                AddFloorLine(new Vector3(step, height, line), new Vector3(step + 1, height, line));
+                AddFloorLine(new Vector3(right + line, height, back + step), new Vector3(right + line, height, back + step + 1), middle);
+                AddFloorLine(new Vector3(right + step, height, back + line), new Vector3(right + step + 1, height, back + line), middle);
             }
     }
 
-    private void AddFloorLine(Vector3 from, Vector3 to)
+    private void AddFloorLine(Vector3 from, Vector3 to, Vector3 center)
     {
         var middle = (from + to) / 2;
-        var fade = Math.Clamp(1 - new Vector2(middle.X, middle.Z).Length() / 8.5f, 0, 1);
+        var fade = Math.Clamp(1 - new Vector2(middle.X - center.X, middle.Z - center.Z).Length() / 8.5f, 0, 1);
         if (fade > 0) AddLine(from, to, Vector3.Lerp(new Vector3(20, 22, 26), new Vector3(66, 71, 82), fade), 0.5f);
     }
 
@@ -219,14 +237,20 @@ public sealed class Renderer
         for (var i = 0; i < 8; i++)
         {
             corners[i] = place.Apply(Box.Corner(size, i));
-            if (!Project(corners[i], out onScreen[i])) return;
-            onScreen[i].Z *= 1 + part * SamePlaneStep;
+            if (Project(corners[i], out onScreen[i])) onScreen[i].Z *= 1 + part * SamePlaneStep;
         }
         foreach (var face in Faces)
         {
             var normal = place.Turn(face.Normal);
             if (Vector3.Dot(normal, corners[face.A] - _eye) >= 0) continue;
             var shade = Pack(color * Light(normal));
+            if (onScreen[face.A].Z == 0 || onScreen[face.B].Z == 0 || onScreen[face.C].Z == 0 || onScreen[face.D].Z == 0)
+            {
+                Corner At(Vector3 place) => new(place, default, 1);
+                AddCut(At(corners[face.A]), At(corners[face.B]), At(corners[face.C]), part, part, shade, null);
+                AddCut(At(corners[face.A]), At(corners[face.C]), At(corners[face.D]), part, part, shade, null);
+                continue;
+            }
             _triangles.Add(new Triangle(onScreen[face.A], onScreen[face.B], onScreen[face.C], shade, part));
             _triangles.Add(new Triangle(onScreen[face.A], onScreen[face.C], onScreen[face.D], shade, part));
         }
@@ -245,12 +269,12 @@ public sealed class Renderer
         AddSurface(mesh, points, normals, part, _ => part);
     }
 
-    private void AddSkin(Skin skin, IReadOnlyDictionary<string, Xf> world)
+    private void AddSkin(Skin skin, IReadOnlyDictionary<string, Xf> world, IReadOnlySet<string>? only)
     {
         var points = new Vector3[skin.Shape.Points.Length];
         var normals = new Vector3[points.Length];
         if (!skin.Bend(world, points, normals)) return;
-        var parts = skin.Bones.Select(b => _names.IndexOf(b)).ToArray();
+        var parts = skin.Bones.Select(b => only?.Contains(b) == false ? LeftOut : _names.IndexOf(b)).ToArray();
         AddSurface(skin.Shape, points, normals, 0, i => parts[skin.Owners[i]]);
     }
 
@@ -262,10 +286,16 @@ public sealed class Renderer
         for (var i = 0; i + 2 < mesh.Corners.Length; i += 3)
         {
             var (a, b, c) = (mesh.Corners[i], mesh.Corners[i + 1], mesh.Corners[i + 2]);
-            if (onScreen[a].Z == 0 || onScreen[b].Z == 0 || onScreen[c].Z == 0) continue;
+            if (onScreen[a].Z == 0 && onScreen[b].Z == 0 && onScreen[c].Z == 0 || partOf(i / 3) == LeftOut) continue;
             var facesAway = Vector3.Dot(Vector3.Cross(points[b] - points[a], points[c] - points[a]), points[a] - _eye) >= 0;
             if (facesAway && !mesh.TwoSided) continue;
             var side = facesAway ? -1 : 1;
+            if (onScreen[a].Z == 0 || onScreen[b].Z == 0 || onScreen[c].Z == 0)
+            {
+                Corner At(int i) => new(points[i], mesh.TexturePoints[i], Light(normals[i] * side));
+                AddCut(At(a), At(b), At(c), layer, partOf(i / 3), 0, mesh);
+                continue;
+            }
             _triangles.Add(new Triangle(onScreen[a], onScreen[b], onScreen[c], 0, partOf(i / 3), _skins.Count));
             _skins.Add(new Surface(
                 mesh.Texture,
@@ -279,6 +309,35 @@ public sealed class Renderer
         }
     }
 
+    private void AddCut(Corner a, Corner b, Corner c, int layer, int part, uint color, Mesh? mesh)
+    {
+        const float justInFront = 1.01f;
+        float Ahead(Corner corner) => Vector3.Dot(corner.Place - _eye, _forward) - _near * justInFront;
+        Corner[] all = [a, b, c];
+        var kept = new List<Corner>(4);
+        for (var i = 0; i < 3; i++)
+        {
+            var (here, next) = (all[i], all[(i + 1) % 3]);
+            var (ahead, then) = (Ahead(here), Ahead(next));
+            if (ahead >= 0) kept.Add(here);
+            if (ahead >= 0 == then >= 0) continue;
+            var share = ahead / (ahead - then);
+            kept.Add(new Corner(Vector3.Lerp(here.Place, next.Place, share), Vector2.Lerp(here.Uv, next.Uv, share), here.Light + (next.Light - here.Light) * share));
+        }
+        var places = new Vector3[kept.Count];
+        for (var i = 0; i < places.Length; i++)
+        {
+            Project(kept[i].Place, out places[i]);
+            places[i].Z *= 1 + layer * SamePlaneStep;
+        }
+        for (var i = 1; i + 1 < places.Length; i++)
+        {
+            _triangles.Add(new Triangle(places[0], places[i], places[i + 1], color, part, mesh is null ? NoSkin : _skins.Count));
+            if (mesh is not null)
+                _skins.Add(new Surface(mesh.Texture, mesh.Color, kept[0].Uv * places[0].Z, kept[i].Uv * places[i].Z, kept[i + 1].Uv * places[i + 1].Z, kept[0].Light, kept[i].Light, kept[i + 1].Light));
+        }
+    }
+
     private float Light(Vector3 normal) =>
         0.42f + 0.42f * MathF.Max(0, Vector3.Dot(normal, LightDirection)) + 0.2f * MathF.Max(0, Vector3.Dot(normal, -_forward));
 
@@ -286,7 +345,7 @@ public sealed class Renderer
     {
         var relative = point - _eye;
         var depth = Vector3.Dot(relative, _forward);
-        if (depth < NearLimit)
+        if (depth < _near)
         {
             onScreen = default;
             return false;

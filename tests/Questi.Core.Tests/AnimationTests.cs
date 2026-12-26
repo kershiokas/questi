@@ -164,7 +164,7 @@ public sealed class AnimationTests : IDisposable
         var move = MakeMove();
         move.SaveVersion(library, new Animation(1, [Arm(0, 0), Arm(1, 80)]), "Claude", "First");
         move.ChangeNotes(n => n.MarkGood(new Target("RightUpperArm", 0, 0.4), "", 2));
-        IReadOnlyList<Finding> Check() => new MotionCheck(move.Play(library), library.Limits, move.GoodParts(library)).Run().Where(f => f.Kind == "good").ToList();
+        IReadOnlyList<Finding> Check() => new MotionCheck(move.Play(library), move.GoodParts(library)).Run().Where(f => f.Kind == "good").ToList();
         Assert.Empty(Check());
         var head = new Dictionary<string, PartPose> { ["RightUpperArm"] = new(80), ["Head"] = new(30) };
         move.SaveVersion(library, new Animation(1, [Arm(0, 0), new KeyPose(1, Parts: head)]), "Claude", "Only the head");

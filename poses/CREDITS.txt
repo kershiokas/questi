@@ -1,0 +1,9 @@
+male.json and female.json
+
+Hand poses made from single frames of the Universal Animation Library and Universal Animation Library 2 by Quaternius
+https://quaternius.com/packs/universalanimationlibrary.html
+https://quaternius.com/packs/universalanimationlibrary2.html
+Licence: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+Changed for Questi: only the fingers, written as angles, "point" put together from two poses, "pinch" of Female corrected
+
+Thank you, Quaternius. Support his work: https://www.patreon.com/quaternius

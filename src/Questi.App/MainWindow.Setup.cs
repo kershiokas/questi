@@ -60,6 +60,7 @@ public partial class MainWindow
             ChangeSetup(key.Object, SetupOf(key.Object).Remove(key.Index));
             FillSetup();
         };
+        PrepareLimits();
         SetupSave.Click += (_, _) => SaveSetup();
         SetupReset.Click += (_, _) =>
         {
@@ -113,6 +114,7 @@ public partial class MainWindow
         SetDrawing(false);
         SetPlacing(false);
         SetLayering(false);
+        SetPosing(false);
         SetCasting(false);
         if (_playback.Playing) TogglePlay();
         _settingUp = true;
@@ -120,6 +122,7 @@ public partial class MainWindow
         _setups.Clear();
         _setups[""] = SetupBody.Setup;
         (_setupChanged, _addingPoint, _point) = (false, false, null);
+        StartLimits(View.Highlight.Count > 0 ? View.Highlight[0] : null);
         _setupLimb = View.Highlight.Count > 0 && _shape.Limbs.FirstOrDefault(l => l.Contains(View.Highlight[0])) is { } limb ? limb[0] : null;
         SetupButton.Classes.Set("chosen", true);
         SetupBar.IsVisible = true;
@@ -128,6 +131,7 @@ public partial class MainWindow
         Tell(SetupProblem, null);
         FillSetup();
         ShowHint();
+        LeaveZoom();
         ShowPose();
     }
 
@@ -135,6 +139,7 @@ public partial class MainWindow
     {
         if (!_settingUp) return;
         (_settingUp, _setupChanged, _addingPoint, _point, _setupLimb, _shape) = (false, false, false, null, null, null);
+        StopLimits();
         SetupButton.Classes.Set("chosen", false);
         SetupBar.IsVisible = false;
         View.Margin = default;
@@ -145,6 +150,7 @@ public partial class MainWindow
         if (_move is null) return;
         ChoosePart(null);
         ShowHint();
+        LeaveZoom();
         ShowPose();
     }
 
@@ -171,6 +177,7 @@ public partial class MainWindow
             PointGrip.Classes.Set("chosen", point.Grip);
         }
         AddPoint.Classes.Set("chosen", _addingPoint);
+        FillLimits();
         ShowSetup();
     }
 
@@ -195,10 +202,10 @@ public partial class MainWindow
             if (_marked[i].Object is null && point.BothSides && _shape!.TwinOf(point.Part) is { } twin)
                 marks.Add(new PointMark(i, rest[twin] * _shape.Mirrored(point.Part, point.Offset), point.Name, false));
         }
-        View.Marks = marks;
-        View.HandlesAt = _point is { } key && ChosenPoint is { } chosen ? PlaceOf(key, chosen, rest) : null;
+        View.Marks = _limiting ? [] : marks;
+        View.HandlesAt = !_limiting && _point is { } key && ChosenPoint is { } chosen ? PlaceOf(key, chosen, rest) : null;
         View.TipAt = null;
-        View.Highlight = _setupLimb is null ? [] : _shape!.LimbOf(_setupLimb);
+        View.Highlight = _limiting ? _limitPart is null ? [] : [_limitPart] : _setupLimb is null ? [] : _shape!.LimbOf(_setupLimb);
         var tints = new Dictionary<string, uint>();
         var color = 0;
         foreach (var limb in _shape!.Limbs)
@@ -240,6 +247,11 @@ public partial class MainWindow
     {
         if (!_settingUp) return false;
         LeaveEmptyBox();
+        if (_limiting)
+        {
+            ChooseLimited(part);
+            return true;
+        }
         if (!_addingPoint)
         {
             _point = null;
@@ -277,7 +289,7 @@ public partial class MainWindow
         {
             foreach (var setup in _setups.Values) Library.CheckSetup(setup);
             foreach (var (name, setup) in _setups.ToList())
-                if (name.Length == 0) _library = _library.SaveSetup(_library.BodyCalled(_move!.Description.Body), setup);
+                if (name.Length == 0) _library = SaveBody(_library.BodyCalled(_move!.Description.Body), setup);
                 else if (ModelOf(name) is { } model && !ReferenceEquals(model.Setup, setup)) _library = _library.SaveSetup(model, setup);
             _take = _take!.ObjectTracks.Count > 0 ? _move!.Play(_library, _version) : _take with { Body = _move!.BodyWith(_library, _objects) };
         }

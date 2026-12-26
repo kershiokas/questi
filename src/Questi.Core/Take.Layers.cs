@@ -43,22 +43,4 @@ public sealed partial record Take
             Targets = _ => [], TurnTargets = _ => [],
         };
     }
-
-    public Take Over(Take under, Func<double>? passed = null)
-    {
-        if (Used is not { } used) return this;
-        var (upper, lower) = (Pose, under.Pose);
-        return this with
-        {
-            Loops = true,
-            Floor = Floor ?? under.Floor,
-            Pose = time =>
-            {
-                var pose = new Dictionary<string, Xf>(lower(((passed?.Invoke() ?? 0) + time) % under.Length));
-                foreach (var part in used) pose.Remove(part);
-                foreach (var (part, place) in upper(time)) pose[part] = place;
-                return pose;
-            },
-        };
-    }
 }

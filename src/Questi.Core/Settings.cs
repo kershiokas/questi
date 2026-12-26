@@ -1,6 +1,6 @@
 namespace Questi.Core;
 
-public sealed record Settings(string? Ai = null, string? Model = null, string? Effort = null)
+public sealed record Settings(string? Ai = null, string? Model = null, string? Effort = null, ProjectOrder Projects = ProjectOrder.Changed)
 {
     public const string OwnChat = "chat";
 

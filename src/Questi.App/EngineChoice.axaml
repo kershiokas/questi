@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Questi.App.EngineChoice">
+  <StackPanel Spacing="12">
+    <StackPanel>
+      <TextBlock Classes="label" Text="Engine" />
+      <WrapPanel x:Name="Engines" ItemSpacing="4" LineSpacing="4" />
+    </StackPanel>
+    <StackPanel>
+      <TextBlock x:Name="MetersLabel" Classes="label" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+        <Slider x:Name="MetersSlider" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" VerticalAlignment="Center" />
+        <TextBox x:Name="Meters" Grid.Column="1" Width="110" MaxLength="10" VerticalAlignment="Center" />
+      </Grid>
+    </StackPanel>
+    <StackPanel>
+      <TextBlock x:Name="GravityLabel" Classes="label" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+        <Slider x:Name="GravitySlider" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" VerticalAlignment="Center" />
+        <TextBox x:Name="Gravity" Grid.Column="1" Width="110" MaxLength="10" VerticalAlignment="Center" />
+      </Grid>
+    </StackPanel>
+    <TextBlock x:Name="Info" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Quiet}" />
+  </StackPanel>
+</UserControl>

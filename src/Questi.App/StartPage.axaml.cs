@@ -13,43 +13,50 @@ public partial class StartPage : UserControl
     private const int PictureHeight = 170;
 
     private readonly Renderer _renderer = new();
-    private double _gravity;
+    private static readonly (ProjectOrder Order, string Name)[] Orders = [(ProjectOrder.Changed, "LAST CHANGED"), (ProjectOrder.Newest, "NEWEST"), (ProjectOrder.Oldest, "OLDEST"), (ProjectOrder.Name, "NAME")];
+
     private bool _fillingPresets;
+    private bool _fillingOrders;
 
     public StartPage()
     {
         InitializeComponent();
         SendAll.Click += (_, _) => Sent?.Invoke();
         SendGoals.Click += (_, _) => GoalsSent?.Invoke();
+        MainBody.Click += (_, _) => MainBodyAsked?.Invoke();
         Preset.SelectionChanged += (_, _) =>
         {
             if (!_fillingPresets && Preset.SelectedIndex >= 0) PresetChosen?.Invoke(Preset.SelectedIndex == 0 ? null : (string)Preset.SelectedItem!);
         };
-        Gravity.LostFocus += (_, _) => TakeGravity();
-        Gravity.KeyDown += (_, pressed) =>
+        EngineButton.Click += (_, _) => EngineAsked?.Invoke();
+        Order.ItemsSource = Orders.Select(o => o.Name).ToList();
+        Order.SelectionChanged += (_, _) =>
         {
-            if (pressed.Key == Key.Enter) TakeGravity();
+            if (!_fillingOrders && Order.SelectedIndex >= 0) OrderChosen?.Invoke(Orders[Order.SelectedIndex].Order);
         };
     }
 
     public event Action<string>? ProjectChosen;
+    public event Action<ProjectOrder>? OrderChosen;
     public event Action<string>? MoveChosen;
     public event Action? Sent;
     public event Action? GoalsSent;
-    public event Action<double>? GravityChosen;
+    public event Action? MainBodyAsked;
+    public event Action? EngineAsked;
     public event Action<string?>? PresetChosen;
     public event Action<string>? PresetOpened;
     public event Action<string>? ProjectDeleting;
     public event Action<string>? MoveDeleting;
 
-    public void ShowProjects(Library library)
+    public void ShowProjects(Library library, ProjectOrder order)
     {
+        ShowOrder(order);
         Heading.Text = "YOUR PROJECTS";
         Goal.IsVisible = Footer.IsVisible = false;
         Empty.Text = "No projects yet.";
         var problems = library.Problems.ToList();
         IReadOnlyList<string> folders = [];
-        Try(problems, "The projects", () => folders = library.FindProjects());
+        Try(problems, "The projects", () => folders = library.FindProjects().Sorted(order));
         Fill(folders, problems, folder =>
         {
             var project = Project.Open(folder);
@@ -61,27 +68,35 @@ public partial class StartPage : UserControl
 
     public void ShowMoves(Library library, Project project)
     {
+        OrderChoice.IsVisible = false;
         Heading.Text = "MOVES";
         Goal.Text = project.Description.Goal;
         Goal.IsVisible = project.Description.Goal.Length > 0;
         Footer.IsVisible = true;
-        _gravity = project.Gravity;
-        ShowGravity();
+        EngineText.Text = project.Units is { } units ? string.Create(CultureInfo.InvariantCulture, $"{units.Engine ?? "Custom"}, gravity {units.Times:0.##}") : "Not set";
         ShowPresetChoice(library.Presets, project.Description.Preset);
         Empty.Text = "No moves yet.";
-        Fill(project.FindMoves(), [], folder =>
+        Fill(project.ReadMoveTree().Select(m => m.Move.Folder).ToList(), [], folder =>
         {
             var move = Move.Open(project, folder);
             var state = State([move]);
             var version = move.LatestVersion;
             if (version > Move.FirstVersion) state = $"Version {version}" + (state.Length > 0 ? $", {state}" : "");
             return Card(Draw(library, move, PictureWidth, PictureHeight), move.Description.Name,
-                state.Length > 0 ? state : move.Description.From is null ? "Empty pose" : "No comments", () => MoveChosen?.Invoke(folder), () => MoveDeleting?.Invoke(folder));
+                (state.Length > 0 ? state : move.Description.From is null ? "Empty pose" : "No comments") + (move.BuiltOn is { } below ? $"\n{below}" : ""), () => MoveChosen?.Invoke(folder), () => MoveDeleting?.Invoke(folder));
         });
+    }
+
+    public void ShowMainBody(string? name, IImage? picture)
+    {
+        MainBodyName.Text = name?.Replace('_', ' ') ?? "NONE";
+        MainBodyPicture.Source = picture;
+        MainBodyPicture.IsVisible = picture is not null;
     }
 
     public void ShowPresets(Library library)
     {
+        OrderChoice.IsVisible = false;
         Heading.Text = "PRESETS";
         Goal.IsVisible = Footer.IsVisible = false;
         Empty.Text = "No presets yet.";
@@ -98,6 +113,14 @@ public partial class StartPage : UserControl
 
     public AiBar Ai => AiChoices;
 
+    private void ShowOrder(ProjectOrder order)
+    {
+        _fillingOrders = true;
+        Order.SelectedIndex = Array.FindIndex(Orders, o => o.Order == order);
+        OrderChoice.IsVisible = true;
+        _fillingOrders = false;
+    }
+
     private void ShowPresetChoice(PresetShelf shelf, string? chosen)
     {
         _fillingPresets = true;
@@ -106,16 +129,6 @@ public partial class StartPage : UserControl
         Preset.ItemsSource = names.Prepend("NONE").ToList();
         Preset.SelectedIndex = shelf.Find(chosen) is { } preset ? names.IndexOf(preset.Name) + 1 : 0;
         _fillingPresets = false;
-    }
-
-    private void ShowGravity() => Gravity.Text = _gravity.ToString("0.###", CultureInfo.InvariantCulture);
-
-    private void TakeGravity()
-    {
-        if (!Footer.IsVisible) return;
-        var read = double.TryParse(Gravity.Text?.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var wanted);
-        ShowGravity();
-        if (read && Math.Abs(wanted - _gravity) > 1e-4) GravityChosen?.Invoke(wanted);
     }
 
     public void ShowSending(string text, bool possible, int goals)
@@ -158,7 +171,7 @@ public partial class StartPage : UserControl
         return mosaic;
     }
 
-    private Picture Draw(Library library, Move move, int width, int height) => Draw(move.Play(library), width, height);
+    private Picture Draw(Library library, Move move, int width, int height) => Draw(move.PlayShown(library), width, height);
 
     private Picture Draw(Take take, int width, int height)
     {
@@ -179,7 +192,7 @@ public partial class StartPage : UserControl
         {
             Text = state, FontSize = 12, Foreground = (IBrush)this.FindResource("Quiet")!, Margin = new Thickness(12, 0, 12, 12), TextWrapping = TextWrapping.Wrap,
         });
-        var card = new Button { Content = inside, Padding = new Thickness(0), Cursor = new Cursor(StandardCursorType.Hand), VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top };
+        var card = new Button { Content = inside, Padding = new Thickness(0), Cursor = new Cursor(StandardCursorType.Hand), VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
         card.Click += (_, _) => choose();
         if (delete is not null) top.Children.Add(DeleteButton(card, "DELETE", delete));
         return card;

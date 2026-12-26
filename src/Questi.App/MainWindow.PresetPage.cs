@@ -76,12 +76,12 @@ public partial class MainWindow
         _deletingDraft = false;
         var preset = PresetCalled(draft.Saved);
         var bodies = PresetDraft.BodiesFor(_library, preset);
-        Fill(DraftBodies, bodies, b => $"{b.Name}, {InWords(b)}", body =>
+        FillBodies(DraftBodies, bodies, "", InWords, SmallBodyTileSize, body =>
         {
             if (body.Name == draft.Body.Name || !MayLeaveDraft()) ShowDraft();
             else if (preset is null) OpenDraft(PresetDraft.New(body), DraftName.Text ?? "");
             else OpenPreset(preset.Name, body);
-        }, false);
+        });
         Mark(DraftBodies, DraftBodies.Children.ElementAtOrDefault(bodies.ToList().FindIndex(b => b.Name == draft.Body.Name)));
         DraftSave.IsEnabled = HasUnsavedDraft && Project.FolderNameFor(DraftName.Text ?? "").Length > 0;
         DraftReset.IsEnabled = HasUnsavedDraft;

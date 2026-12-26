@@ -10,6 +10,10 @@ public abstract class Speech
 
     public abstract string Answers { get; }
 
+    public abstract string? SetsLimits { get; }
+
+    public abstract string Merges { get; }
+
     public abstract string NameFor(Move move);
 
     public abstract string PointToPicture(Answer answer, string what, Move move, Comment comment, string path);
@@ -26,6 +30,10 @@ public sealed class CommandSpeech : Speech
     public override string MakesADraft => "Make one with: questi draft";
 
     public override string Answers => "questi reply";
+
+    public override string? SetsLimits => "questi limits";
+
+    public override string Merges => "With --merge it is finished together with the moves below it.";
 
     public override string NameFor(Move move) => $"--move {Path.GetFileName(move.Folder)}";
 
@@ -55,6 +63,10 @@ public sealed class ToolSpeech(bool onlyOneProject) : Speech
     public override string MakesADraft => "try_animation makes one.";
 
     public override string Answers => "reply";
+
+    public override string? SetsLimits => onlyOneProject ? null : "set_limits";
+
+    public override string Merges => "With merge it is finished together with the moves below it.";
 
     public override string NameFor(Move move) => $"move \"{Path.GetFileName(move.Folder)}\"";
 

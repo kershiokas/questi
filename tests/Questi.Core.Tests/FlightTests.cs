@@ -62,7 +62,7 @@ public sealed class FlightTests
     public void AJumpWithoutAPushOrASoftLandingIsReported()
     {
         IReadOnlyList<Finding> Check(params KeyPose[] poses) =>
-            new MotionCheck(new Animation(1, poses, -3, Flight: [new Flight(0.3, 0.6)]).Play("T", Data.R15 with { Gravity = 80 }), JointLimits.None).Run().Where(f => f.Kind == "flight").ToList();
+            new MotionCheck(new Animation(1, poses, -3, Flight: [new Flight(0.3, 0.6)]).Play("T", Data.R15 with { Gravity = 80 })).Run().Where(f => f.Kind == "flight").ToList();
         Assert.Equal(2, Check(Still("LowerTorso")).Count);
         Assert.Empty(Check(Low(0, 0), Low(0.15, -0.6), Low(0.3, 0, Ease.Accelerate), Low(0.6, 0), Low(0.75, -0.6, Ease.Decelerate), Low(1, 0)));
     }
@@ -72,7 +72,7 @@ public sealed class FlightTests
     {
         IReadOnlyList<Finding> Check(Rig body, string part, double bend, double forward = 0, params string[] feet) => new MotionCheck(
             new Animation(1, [new KeyPose(0, Parts: new Dictionary<string, PartPose> { [part] = new(bend, Move: [0, -0.3 * forward, forward]) })], body.LowestPoint(body.Solve(new Dictionary<string, Xf>())),
-                Planted: feet.Select(f => new Planted(f, 0, 1, Place: Under(body, f))).ToList()).Play("T", body), JointLimits.None).Run().Where(f => f.Kind == "balance").ToList();
+                Planted: feet.Select(f => new Planted(f, 0, 1, Place: Under(body, f))).ToList()).Play("T", body)).Run().Where(f => f.Kind == "balance").ToList();
         double[] Under(Rig body, string foot) => body.Solve(new Dictionary<string, Xf>())[foot].Position is var at ? [at.X, -at.Z] : [];
         Assert.Empty(Check(Data.R15, "UpperTorso", 40));
         Assert.Empty(Check(Data.R15, "LowerTorso", 0, 0.3, "LeftFoot", "RightFoot"));
@@ -91,9 +91,10 @@ public sealed class FlightTests
             var project = Project.Create(folder, new ProjectDescription("P", ""));
             Assert.DoesNotContain("ravity", File.ReadAllText(Path.Combine(folder, "project.json")));
             Assert.Equal(196.2, project.Gravity);
-            var changed = project.WithGravity(40);
+            var changed = project.WithUnits(new Units(null, 1, 40));
             Assert.Equal((40, 40), (changed.Gravity, Project.Open(folder).Gravity));
-            Assert.Throws<ProjectProblem>(() => project.WithGravity(-3));
+            Assert.Throws<ProjectProblem>(() => Units.Custom(1, -3));
+            Assert.Null(project.Units);
             var library = Library.Load();
             var move = changed.AddMove(new MoveDescription("Hop", "", null, "R15 blocks"));
             Assert.Equal(40, move.Play(library).Body.Gravity);

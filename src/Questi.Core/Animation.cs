@@ -15,7 +15,10 @@ public enum Ease
     Decelerate,
 }
 
-public sealed record PartPose(double Bend = 0, double Side = 0, double Twist = 0, double[]? Move = null);
+public sealed record PartPose(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Bend = 0, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Side = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Twist = 0, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double[]? Move = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] string? Pose = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double? Amount = null);
 
 public sealed record KeyPose(
     double At, string? Name = null, string? Like = null, bool Mirror = false, Ease Ease = Ease.Smooth,
@@ -30,6 +33,17 @@ public sealed partial record Animation(
     IReadOnlyList<Carried>? Carried = null)
 {
     private const int MostPoses = 400;
+    private const string AlongTheLimb = "limb";
+
+    public string? Angles { get; init; }
+
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, WrittenLimit>>? Limits { get; init; }
+
+    [JsonPropertyName("travel")]
+    public double[]? Travels { get; init; }
+
+    [JsonIgnore]
+    public bool IsSaved { get; init; }
 
     private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)
     {
@@ -57,9 +71,13 @@ public sealed partial record Animation(
         }
     }
 
-    public Take Play(string title, Rig body)
+    private sealed record Ready(Rig Body, Rig AsPlaced, BodyAngles Angles, Held Held, Func<double, Dictionary<string, Xf>> Pose, IReadOnlyList<FlightArc> Arcs, IReadOnlyList<CarryStart> Starts);
+
+    private IEnumerable<double> MomentsWritten => Poses.SelectMany(p => Repeats.Select(r => p.At + r.Later).Prepend(p.At));
+
+    private Ready Prepare(Rig body)
     {
-        body = body.AsPlaced ?? body;
+        body = WithOwnLimits(WithOwnAngles(body.AsPlaced ?? body));
         var asPlaced = body;
         var problems = FindProblems(body);
         if (problems.Count > 0) throw new ProjectProblem("The animation has mistakes:\n" + string.Join("\n", problems.Take(12).Select(p => "  " + p)));
@@ -73,14 +91,27 @@ public sealed partial record Animation(
         var carrying = rides ? null : InverseKinematics.CarryingOf(body, angles.Anatomy, Length, Floor, planted, reaches, Objects ?? [], free, Loop);
         var flights = rides ? null : new Flights(body, Flight ?? [], carrying is null ? free : carrying.Pose);
         (Func<double, Dictionary<string, Xf>> Pose, IReadOnlyList<FlightArc> Arcs, IReadOnlyList<CarryStart> Starts) together = rides ? TakenAlong(body, angles.Anatomy, held, free) : (flights!.Pose, flights.Arcs, carrying?.Starts ?? []);
+        return new Ready(body, asPlaced, angles, held, together.Pose, together.Arcs, together.Starts);
+    }
+
+    public Take Play(string title, Rig body)
+    {
+        if (HasNamedPoses) return Opened(body).Play(title, body);
+        return PlayReady(title, body) with { Written = this };
+    }
+
+    private Take PlayReady(string title, Rig given)
+    {
+        var (body, asPlaced, angles, held, pose, arcs, starts) = Prepare(given);
+        var (planted, reaches, turns) = (held.Planted, held.Reach, held.Turn);
         var shown = InsideTheLength(held);
-        if (planted.Count + reaches.Count + turns.Count == 0) return WithObjects(new Take(title, body, Length, (float?)Floor, Stretches ?? [], together.Pose) { Flights = together.Arcs, Carried = Carried ?? [], Loops = Loop, Repeats = Repeats, WrittenMoments = MomentsPerPart(angles.Anatomy, shown) }, angles.Anatomy, asPlaced);
-        var solver = InverseKinematics.Of(body, angles.Anatomy, Length, Floor, planted, reaches, turns, Objects ?? [], Poses.SelectMany(p => Repeats.Select(r => p.At + r.Later).Prepend(p.At)), together.Pose, Loop);
+        if (planted.Count + reaches.Count + turns.Count == 0) return WithObjects(new Take(title, body, Length, (float?)Floor, Stretches ?? [], pose) { Flights = arcs, Carried = Carried ?? [], Loops = Loop, Travels = Travels is not null, Repeats = Repeats, WrittenMoments = MomentsPerPart(angles.Anatomy, shown) }, angles.Anatomy, asPlaced);
+        var solver = InverseKinematics.Of(body, angles.Anatomy, Length, Floor, planted, reaches, turns, Objects ?? [], MomentsWritten, pose, Loop);
         return WithObjects(new Take(title, body, Length, (float?)Floor, Stretches ?? [], solver.Pose)
         {
             Planted = shown.Planted, Reaches = shown.Reach, Missing = solver.Missing, Targets = solver.Targets,
-            Turns = shown.Turn, MissingTurn = solver.MissingTurn, TurnTargets = solver.TurnTargets, Flights = together.Arcs, Carried = Carried ?? [], Loops = Loop, Repeats = Repeats, WrittenMoments = MomentsPerPart(angles.Anatomy, shown),
-            CarryStarts = together.Starts,
+            Turns = shown.Turn, MissingTurn = solver.MissingTurn, TurnTargets = solver.TurnTargets, Flights = arcs, Carried = Carried ?? [], Loops = Loop, Travels = Travels is not null, Repeats = Repeats, WrittenMoments = MomentsPerPart(angles.Anatomy, shown),
+            CarryStarts = starts,
         }, angles.Anatomy, asPlaced, solver);
     }
 
@@ -157,17 +188,23 @@ public sealed partial record Animation(
         }
     }
 
-    private Func<double, Dictionary<string, Xf>> FreePose(BodyAngles angles)
+    private List<(string Part, Func<double, double[]> At)> Curves(Anatomy anatomy)
     {
         double DelayOf(string part) => Delays?.GetValueOrDefault(part) ?? 0;
-        var own = Tracks(angles.Anatomy);
+        var own = Tracks(anatomy);
         var tracks = own.Select(t => (Part: t.Key, At: (Func<double, double[]>)(time => t.Value.At(time - (Loop ? DelayOf(t.Key) : Math.Min(DelayOf(t.Key), Math.Max(0, Length - time))))))).ToList();
-        foreach (var follower in Followers(angles.Anatomy))
+        foreach (var follower in Followers(anatomy))
             foreach (var (from, to) in follower.Parts.Where(p => own.ContainsKey(p.Key)))
             {
                 var (track, late) = (own[from], follower.Later + (Delays?.ContainsKey(to) == true ? DelayOf(to) : DelayOf(from)));
                 tracks.Add((to, time => follower.Values(track.At(time - late))));
             }
+        return tracks;
+    }
+
+    private Func<double, Dictionary<string, Xf>> FreePose(BodyAngles angles)
+    {
+        var tracks = Curves(angles.Anatomy);
         return time =>
         {
             var pose = new Dictionary<string, Xf>(tracks.Count);
@@ -176,8 +213,41 @@ public sealed partial record Animation(
                 var v = at(time);
                 pose[part] = new Xf(new Vector3((float)v[3], (float)v[4], (float)-v[5]), angles.Turn(part, new PartAngles(v[0], v[1], v[2])));
             }
-            return pose;
+            return Travels is not [var right, var forward] ? pose
+                : angles.Body.Everyone.Aggregate(pose, (moved, m) => angles.Body.Shifted(moved, new Vector3((float)right, 0, (float)-forward) * (float)(time / Length), m.Name));
         };
+    }
+
+    private Rig WithOwnAngles(Rig body) => body with { HasUprightAngles = Angles is null };
+
+    private Rig WithOwnLimits(Rig body) => body with { LimitsAtSaving = !IsSaved ? null : BodiesIn(body).ToDictionary(b => b.Name,
+        b => Limits is null ? b.LimitsOfOldVersions : Limits.TryGetValue(b.Name, out var written) ? JointLimits.Of(b, written) : JointLimits.None) };
+
+    private static IEnumerable<Rig> BodiesIn(Rig body) => body.Everyone.Select(m => m.Body).DistinctBy(b => b.Name);
+
+    public Animation AsNew() => this with { By = null, Changes = null, Saved = null, Limits = null, UsedPoses = null, IsSaved = false };
+
+    public Animation WithLimitsOf(Rig body) => IsSaved ? this : this with
+    {
+        Limits = (Planted?.Count ?? 0) + (Reach?.Count ?? 0) + (Turn?.Count ?? 0) + (Objects?.Count ?? 0) == 0 ? null : BodiesIn(body).ToDictionary(b => b.Name, b => b.Limits.Write(b)),
+    };
+
+    public Animation MarkedAlongTheLimb() => this with { Angles = AlongTheLimb };
+
+    public Animation AlongLimbs(Rig body)
+    {
+        if (Angles is not null) return this;
+        var (before, now) = (new BodyAngles(WithOwnAngles(body)), new BodyAngles(body with { HasUprightAngles = false }));
+        var last = new Dictionary<string, double>();
+        return MarkedAlongTheLimb() with { Poses = Poses.Select(p => p with { Parts = p.Parts?.ToDictionary(t => t.Key, t => Converted(t.Key, t.Value)) }).ToList() };
+
+        PartPose Converted(string part, PartPose pose)
+        {
+            var angles = now.From(before, part, new PartAngles(pose.Bend, pose.Side, pose.Twist));
+            if (angles.Twist != pose.Twist && last.TryGetValue(part, out var twist)) angles = angles with { Twist = angles.Twist + 360 * Math.Round((twist - angles.Twist) / 360) };
+            last[part] = angles.Twist;
+            return pose with { Bend = Math.Round(angles.Bend, 2) + 0.0, Side = Math.Round(angles.Side, 2) + 0.0, Twist = Math.Round(angles.Twist, 2) + 0.0 };
+        }
     }
 
     public Animation WithLength(double length, double gravity = ProjectDescription.UsualGravity)
@@ -206,8 +276,12 @@ public sealed partial record Animation(
         if (By is not null) Line("by", By);
         if (Changes is not null) Line("changes", Changes);
         if (Saved is not null) Line("saved", Saved);
+        if (Angles is not null) Line("angles", Angles);
+        if (Limits is not null) Line("limits", Limits);
+        if (UsedPoses is not null) Line("usedPoses", UsedPoses);
         Line("length", Length);
         if (Loop) Line("loop", Loop);
+        if (Travels is not null) Line("travel", Travels);
         if (Floor is { } floor) Line("floor", floor);
         if (Stretches is { Count: > 0 })
             text.Append("  \"stretches\": [\n" + string.Join(",\n", Stretches.Select(s =>
@@ -236,7 +310,7 @@ public sealed partial record Animation(
 
     public static Animation From(Take take, double closeEnough = 2, int mostPoses = 40)
     {
-        var angles = new BodyAngles(take.Body);
+        var angles = new BodyAngles(take.Body with { HasUprightAngles = false });
         var times = take.Times(120);
         var original = times.Select(take.Pose).ToList();
         var parts = take.Body.Joints.Select(j => j.Part).ToList();
@@ -282,7 +356,7 @@ public sealed partial record Animation(
         var poses = used.Select((index, n) => new KeyPose(Math.Round(times[index], 4), n == 0 ? "start" : null, Parts: moving
             .Where(t => n == 0 || t.Value.Any(r => r.Zip(t.Value[0]).Any(v => Math.Abs(v.First - v.Second) > 0.02)))
             .ToDictionary(t => t.Key, t => ToPose(t.Value[index])))).ToList();
-        return new Animation(Math.Round(take.Length, 4), poses, take.Floor is { } floor ? Math.Round(floor, 3) : null, take.Stretches, Loop: take.Loops);
+        return new Animation(Math.Round(take.Length, 4), poses, take.Floor is { } floor ? Math.Round(floor, 3) : null, take.Stretches, Loop: take.Loops).MarkedAlongTheLimb();
     }
 
     private static PartPose ToPose(double[] row)
@@ -329,6 +403,8 @@ public sealed partial record Animation(
         var problems = new List<string>();
         if (Length is not (>= MoveDescription.Shortest and <= MoveDescription.Longest))
             problems.Add(Say($"\"length\" is {Length}, it must be from {MoveDescription.Shortest} to {MoveDescription.Longest} seconds."));
+        if (Angles is not (null or AlongTheLimb)) problems.Add($"\"angles\" is \"{Angles}\", it must be \"{AlongTheLimb}\" or left out.");
+        if (Travels is not (null or [_, _]) || Travels?.All(double.IsFinite) == false) problems.Add("\"travel\" needs two numbers, [right, forward].");
         if (Poses.Count == 0) problems.Add("\"poses\" is empty, at least one pose is needed.");
         if (Poses.Count > MostPoses) problems.Add($"{Poses.Count} poses are too many, {MostPoses} is the most.");
         var known = body.Joints.Select(j => j.Part).ToHashSet();
@@ -426,6 +502,8 @@ public sealed partial record Animation(
     private static string WritePart(PartPose part)
     {
         var said = new List<string>();
+        if (part.Pose is { } pose) said.Add($"\"pose\": {JsonSerializer.Serialize(pose, Format)}");
+        if (part.Amount is { } amount) said.Add($"\"amount\": {Number(amount)}");
         if (part.Bend != 0) said.Add($"\"bend\": {Number(part.Bend)}");
         if (part.Side != 0) said.Add($"\"side\": {Number(part.Side)}");
         if (part.Twist != 0) said.Add($"\"twist\": {Number(part.Twist)}");

@@ -33,6 +33,8 @@ public partial class MainWindow : Window
         ForwardButton.Click += (_, _) => Step(1);
         LoopButton.Click += (_, _) => ToggleLoop();
         LoopButton.Classes.Set("chosen", _playback.Loop);
+        ZoomButton.Click += (_, _) => ToggleZoom();
+        StillButton.Click += (_, _) => ToggleStill();
         Bar.Scrubbed += time =>
         {
             _playback.Seek(time);
@@ -71,8 +73,9 @@ public partial class MainWindow : Window
     private void ShowPose()
     {
         if (_take is not { } take) return;
-        if (_settingUp) View.Show(SetupBody, SetupBody.Solve(new Dictionary<string, Xf>()), take.Floor);
-        else View.Show(take.Body, Shown!.Place(_playback.Time), take.Floor);
+        var world = ShownWorld;
+        FollowBody(world);
+        View.Show(ShownBody, world, take.Floor);
         View.Targets = _settingUp ? [] : Shown!.Targets(_playback.Time);
         View.Turns = _settingUp ? [] : Shown!.TurnTargets(_playback.Time);
         Bar.SetTime(_playback.Time);
@@ -118,6 +121,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (_posing && e.Key == Key.Escape)
+        {
+            SetPosing(false);
+            e.Handled = true;
+            return;
+        }
         if (_layering && e.Key == Key.Escape)
         {
             SetLayering(false);
@@ -144,13 +153,14 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (_move is null || References.IsVisible || FocusManager?.GetFocusedElement() is TextBox || e.KeyModifiers != KeyModifiers.None) return;
+        if (_move is null || References.IsVisible || FocusManager?.GetFocusedElement() is TextBox || e.Key is (Key.Left or Key.Right) && FocusManager?.GetFocusedElement() is RangeBar || e.KeyModifiers != KeyModifiers.None) return;
         switch (e.Key)
         {
             case Key.Space: TogglePlay(); break;
             case Key.Left: Step(-1); break;
             case Key.Right: Step(1); break;
             case Key.L: ToggleLoop(); break;
+            case Key.F: ToggleZoom(); break;
             case Key.D: SetDrawing(!_drawing); break;
             default: return;
         }

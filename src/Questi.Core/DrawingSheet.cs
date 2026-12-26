@@ -11,6 +11,7 @@ public static class DrawingSheet
     private const int MostHeight = 2400;
     private const double LeastTurnApart = 40;
     private const double ClearlySeen = 0.2;
+    private const float ZoomedShare = 0.5f;
 
     private static readonly (string Name, float Yaw, float Pitch)[] Candidates =
     [
@@ -27,7 +28,8 @@ public static class DrawingSheet
         var cells = new List<(string Name, Picture Picture)>();
         for (var i = 0; i < drawing.Sketches.Count; i++)
             cells.Add(($"drawing {i + 1}", DrawSketch(renderer, take, world, body, drawing.Sketches[i])));
-        var around = drawing.Spots.Select(s => s.ToVector()).Concat(drawing.Goal is { } goal ? [goal.ToVector()] : []).Concat(body).ToList();
+        var around = drawing.Spots.Select(s => s.ToVector()).Concat(drawing.Goal is { } goal ? [goal.ToVector()] : [])
+            .Concat(ZoomOf(take, body, drawing)?.Around(world) ?? body).ToList();
         foreach (var (name, camera) in ChooseAngles(renderer, take, world, around, drawing))
             cells.Add((name, DrawExtra(renderer, take, world, camera, drawing)));
 
@@ -45,6 +47,10 @@ public static class DrawingSheet
         });
         return (sheet, cells.Select(c => c.Name).ToList());
     }
+
+    private static Zoom? ZoomOf(Take take, List<Vector3> body, Drawing drawing) =>
+        drawing.Sketches.All(s => s.Angle.Distance < Camera.Fit(body, s.Angle.Yaw, s.Angle.Pitch).Distance * ZoomedShare)
+            ? Zoom.OnSmall(take.Body, drawing.Spots.Select(s => s.Part).OfType<string>().Distinct().ToList()) : null;
 
     private static Picture DrawSketch(Renderer renderer, Take take, Dictionary<string, Xf> world, List<Vector3> body, Sketch sketch)
     {

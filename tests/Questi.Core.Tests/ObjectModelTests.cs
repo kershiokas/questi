@@ -69,7 +69,7 @@ public sealed class ObjectModelTests : IDisposable
         var through = new Xf(Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2));
         var body = Data.R15 with { Props = PlacedObject.At(1, "Sword", "RightHand", through).Pieces(sword).ToList() };
         var take = new Take("T", body, 0.1, null, [], _ => new Dictionary<string, Xf>());
-        Assert.Contains(new MotionCheck(take, JointLimits.None).Run(), f => f is { Kind: "through", Level: Level.Problem });
+        Assert.Contains(new MotionCheck(take).Run(), f => f is { Kind: "through", Level: Level.Problem });
     }
 
     [Fact]

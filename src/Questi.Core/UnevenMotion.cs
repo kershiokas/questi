@@ -19,7 +19,7 @@ public static class UnevenMotion
     private const double ClearlyMoved = 20;
     private const double AtLimit = 0.5;
 
-    public static IEnumerable<Finding> FindMistakes(Take take, JointLimits limits)
+    public static IEnumerable<Finding> FindMistakes(Take take)
     {
         var count = (int)Math.Floor(take.Length / Frame + 1e-6);
         if (count < 2) return [];
@@ -27,10 +27,10 @@ public static class UnevenMotion
         var poses = Enumerable.Range(0, count + 1).Select(i => take.Pose(Math.Min(i * Frame, take.Length))).ToList();
         var places = take.Body.Joints.ToDictionary(j => j.Part, j => poses.Select(p => p.GetValueOrDefault(j.Part, Xf.Identity)).ToList());
         var speeds = places.ToDictionary(p => p.Key, p => p.Value.Zip(p.Value.Skip(1), (a, b) => a.TurnTo(b) / (float)Frame).ToList());
-        return Jerks(take, limits, anatomy, places, speeds).Concat(Frozen(take, anatomy, places, speeds));
+        return Jerks(take, anatomy, places, speeds).Concat(Frozen(take, anatomy, places, speeds));
     }
 
-    private static IEnumerable<Finding> Jerks(Take take, JointLimits limits, Anatomy anatomy, Dictionary<string, List<Xf>> places, Dictionary<string, List<Vector3>> speeds)
+    private static IEnumerable<Finding> Jerks(Take take, Anatomy anatomy, Dictionary<string, List<Xf>> places, Dictionary<string, List<Vector3>> speeds)
     {
         if (take.WrittenMoments is not { } written) yield break;
         var found = new List<(string Part, int At, double Change)>();
@@ -48,16 +48,16 @@ public static class UnevenMotion
         foreach (var same in found.GroupBy(f => (Limb: anatomy.LimbOf(f.Part)[0], f.At)))
         {
             var (part, at, change) = same.MaxBy(f => f.Change);
-            var stopped = same.Select(f => f.Part).Prepend(part).FirstOrDefault(p => ReachesItsLimit(take.Body, limits, p, places[p], at));
+            var stopped = same.Select(f => f.Part).Prepend(part).FirstOrDefault(p => ReachesItsLimit(take.Body, p, places[p], at));
             yield return new Finding(Level.Look, "jerk", part, (at - 1) * Frame, Math.Min((at + 1) * Frame, take.Length), at * Frame, change,
                 Text($"{part} jerks, its speed changes by {change:0} degrees/s in one frame where no pose is written{(stopped is null ? "" : $". {stopped} reaches the end of its normal range there")}"));
         }
     }
 
-    private static bool ReachesItsLimit(Rig body, JointLimits limits, string part, List<Xf> places, int at)
+    private static bool ReachesItsLimit(Rig body, string part, List<Xf> places, int at)
     {
-        if (limits.For(body.OwnName(part)) is not { } limit) return false;
-        var angles = new BodyAngles(body);
+        if (body.NormalRangeOf(part) is not { } limit) return false;
+        var angles = new BodyAngles(body with { HasUprightAngles = false });
         bool Stopped(int index)
         {
             var (bend, side, twist) = angles.Read(part, places[Math.Clamp(index, 0, places.Count - 1)].Rotation);

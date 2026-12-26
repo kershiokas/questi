@@ -52,12 +52,18 @@ public static class RobloxTravel
         	animation = {{Quoted(animation)}},
         	length = {{Number(travel.Length)}},
         	distance = {{Place(travel.Distance)}},
+        	speed = {{Number(travel.Speed)}},
+        	loops = {{(travel.Loops ? "true" : "false")}},
         	keys = {
         {{string.Join("\n", travel.Keys.Select(k => $"\t\t{{ time = {Number(k.Time)}, place = {Place(k.Place)} }},"))}}
         	},
         }
 
         function travel.at(time)
+        	if travel.loops and time >= travel.length then
+        		local rounds = time // travel.length
+        		return travel.distance * rounds + travel.at(time - rounds * travel.length)
+        	end
         	local before = travel.keys[1]
         	for _, key in travel.keys do
         		if key.time >= time then

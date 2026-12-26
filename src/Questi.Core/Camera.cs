@@ -12,14 +12,18 @@ public sealed record Camera(float Yaw, float Pitch, float Distance, Vector3 Targ
 
     private const float UsualRoom = 1.3f;
 
+    private const float NearLimit = 0.1f;
+    private const float ClosestShareOfBody = 0.03f;
+    private const float FurthestShareOfBody = 6;
+
     public static Camera StartFor(Rig body, IReadOnlyDictionary<string, Xf> world)
     {
         var points = body.Outline(body.Members.Count > 0 ? world : body.RestOnItsOwn(), false).ToList();
         if (points.Count == 0) return Default;
         var close = Fit(points, YawFor(body), Default.Pitch);
-        if (body.Members.Count > 0) return close.Zoom(1.15f);
+        if (body.Members.Count > 0) return close.Zoom(1.15f, body.Size);
         var isUsual = MathF.Abs(close.Target.Y - Default.Target.Y) < close.Distance / 10 && Default.Distance / close.Distance is > 1.02f and < 1.8f;
-        return isUsual ? Default : close.Zoom(UsualRoom);
+        return isUsual ? Default : close.Zoom(UsualRoom, body.Size);
     }
 
     public static float YawFor(Rig body) => body.Members.Count > 0 ? SideYaw : Default.Yaw;
@@ -71,5 +75,11 @@ public sealed record Camera(float Yaw, float Pitch, float Distance, Vector3 Targ
         Pitch = Math.Clamp(Pitch + pitch, -89, 89),
     };
 
-    public Camera Zoom(float factor) => this with { Distance = Math.Clamp(Distance * factor, 4, 40) };
+    public float Near => MathF.Min(NearLimit, Distance / 10);
+
+    public Camera Zoom(float factor, float bodySize)
+    {
+        var (closest, furthest) = (MathF.Min(Distance, bodySize * ClosestShareOfBody), MathF.Max(Distance, bodySize * FurthestShareOfBody));
+        return this with { Distance = Math.Clamp(Distance * factor, closest, furthest) };
+    }
 }
